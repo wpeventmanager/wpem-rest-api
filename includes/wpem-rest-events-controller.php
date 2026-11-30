@@ -211,6 +211,11 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
 
         $data = $this->wpem_get_event_data($object, $context);
 
+        // own_event is added only when my_registrations=1 is passed: 1 if the current login user created the event, otherwise 0.
+        if (!empty($request['my_registrations'])) {
+            $data['own_event'] = ((int) $object->post_author === $this->wpem_get_request_user_id()) ? 1 : 0;
+        }
+
         $data = $this->add_additional_fields_to_object($data, $request);
         $data = $this->filter_response_by_context($data, $context);
         $response = rest_ensure_response($data);
@@ -279,6 +284,11 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
         }
 
         $args['post_type'] = $this->post_type;
+
+        // Remember the plain "include" ids (before the selected-events logic overrides post__in).
+        $base_post_in = (!empty($args['post__in']) && is_array($args['post__in'])) ? array_map('intval', $args['post__in']) : array();
+        $selected_events_applied = false;
+
         // --- Event selection logic ---
         if ($current_user_id) {
             global $wpdb;
@@ -298,22 +308,22 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
                 $args['post__in'] = array_map('intval', $selected_events);
                 $args['orderby'] = 'post__in';
                 unset($args['author']);
+                $selected_events_applied = true;
             }
         }
 
-        // --- Registrations filter: only events that have registrations ---
+        // --- registrations=1 : only events that have registrations (role based restrictions) ---
+        // Admin     : all events that have registrations.
+        // Others    : if the API key has "selected events", only those events (that have registrations).
+        //             Organizer role (without selected events) : only events created by the current user.
+        //             API access user (not restricted, "show logged-in user events") : all events that have registrations.
         // Works on top of the selected-events logic above (post__in is intersected, not replaced).
         if (!empty($request['registrations'])) {
-            global $wpdb;
-            // Registrations (event_registration) store their event ID in post_parent.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-            $registered_event_ids = $wpdb->get_col(
-                $wpdb->prepare(
-                    "SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_type = %s AND post_parent > 0 AND post_status NOT IN ('trash', 'auto-draft')",
-                    'event_registration'
-                )
-            );
-            $registered_event_ids = array_map('intval', (array) $registered_event_ids);
+            $registered_event_ids = $this->wpem_get_registered_event_ids();
+
+            if (!user_can($current_user_id, 'manage_options') && !$selected_events_applied && $this->wpem_user_has_organizer_role($current_user_id)) {
+                $args['author'] = $current_user_id;
+            }
 
             // If post__in is already set (selected events / include), keep only the common IDs.
             if (!empty($args['post__in']) && is_array($args['post__in'])) {
@@ -321,8 +331,24 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
             }
 
             // Empty post__in returns all events, so use [0] to return nothing.
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
             $args['post__in'] = !empty($registered_event_ids) ? array_values($registered_event_ids) : array(0);
+            $args['meta_key'] = '_event_start_date'; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+            $args['orderby'] = 'meta_value';
+            $args['order'] = 'DESC';
+        }
+
+        // --- my_registrations=1 : only events the CURRENT LOGIN USER has registered for ---
+        if (!empty($request['my_registrations'])) {
+            $my_event_ids = $current_user_id ? $this->wpem_get_registered_event_ids($current_user_id) : array();
+
+            // Keep the selected-events restriction out of this filter, unless registrations=1 is also passed.
+            $current_post_in = !empty($request['registrations']) ? (isset($args['post__in']) ? (array) $args['post__in'] : array()) : $base_post_in;
+
+            if (!empty($current_post_in)) {
+                $my_event_ids = array_intersect($my_event_ids, array_map('intval', $current_post_in));
+            }
+
+            $args['post__in'] = !empty($my_event_ids) ? array_values($my_event_ids) : array(0);
             $args['meta_key'] = '_event_start_date'; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
             $args['orderby'] = 'meta_value';
             $args['order'] = 'DESC';
@@ -332,6 +358,89 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
         $args = $this->wpem_apply_hide_settings($args, $request);
 
         return $args;
+    }
+
+    /**
+     * Get the current request user ID (cached for the request).
+     *
+     * @return int
+     */
+    protected function wpem_get_request_user_id()
+    {
+        static $user_id = null;
+        if (null === $user_id) {
+            $user_id = (int) wpem_rest_get_current_user_id();
+        }
+        return $user_id;
+    }
+
+    /**
+     * Check if the user has the organizer role.
+     *
+     * @param int $user_id User ID.
+     * @return bool
+     */
+    protected function wpem_user_has_organizer_role($user_id)
+    {
+        $user = get_userdata((int) $user_id);
+        return $user && in_array('organizer', (array) $user->roles, true);
+    }
+
+    /**
+     * Who can use the registrations / my_registrations filters:
+     * administrator, organizer role, or a user with (non expired) API access.
+     *
+     * @param int $user_id User ID.
+     * @return bool
+     */
+    protected function wpem_can_use_registration_filters($user_id)
+    {
+        $user_id = (int) $user_id;
+        if (!$user_id) {
+            return false;
+        }
+
+        if (user_can($user_id, 'manage_options')) {
+            return true;
+        }
+
+        if ($this->wpem_user_has_organizer_role($user_id)) {
+            return true;
+        }
+
+        // API access (row in wpem_rest_api_keys, not expired).
+        $user_status = wpem_get_user_login_status($user_id);
+        return !empty($user_status['is_organizer']);
+    }
+
+    /**
+     * Get event IDs which have registrations. Registrations (event_registration) store their
+     * event ID in post_parent, and only parents that are event_listing posts are returned.
+     *
+     * @param int $registered_by Optional. Only registrations created by this user (post_author).
+     * @return int[]
+     */
+    protected function wpem_get_registered_event_ids($registered_by = 0)
+    {
+        global $wpdb;
+
+        $sql = "SELECT DISTINCT reg.post_parent
+                FROM {$wpdb->posts} AS reg
+                INNER JOIN {$wpdb->posts} AS evt ON evt.ID = reg.post_parent
+                WHERE reg.post_type = %s
+                AND reg.post_parent > 0
+                AND reg.post_status NOT IN ('trash', 'auto-draft')
+                AND evt.post_type = %s";
+        $params = array('event_registration', 'event_listing');
+
+        if ($registered_by) {
+            $sql .= ' AND reg.post_author = %d';
+            $params[] = (int) $registered_by;
+        }
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+        $ids = $wpdb->get_col($wpdb->prepare($sql, $params));
+        return array_map('intval', (array) $ids);
     }
 
     /**
@@ -1349,6 +1458,12 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
             'sanitize_callback' => 'wc_string_to_bool',
             'validate_callback' => 'rest_validate_request_arg',
         );
+        $params['my_registrations'] = array(
+            'description' => __('Limit result set to events the current login user has registered for.', 'wpem-rest-api'),
+            'type' => 'boolean',
+            'sanitize_callback' => 'rest_sanitize_boolean',
+            'validate_callback' => 'rest_validate_request_arg',
+        );
         return $params;
     }
 
@@ -1420,6 +1535,12 @@ class WPEM_REST_Events_Controller extends WPEM_REST_CRUD_Controller
         $user_id = intval($request['user_id']);
         $auth_check = $this->wpem_permission_check($user_id);
         if ($auth_check) {
+            // registrations / my_registrations are allowed only for admin, organizer and API access users.
+            if (!empty($request['registrations']) || !empty($request['my_registrations'])) {
+                if (!$this->wpem_can_use_registration_filters($this->wpem_get_request_user_id())) {
+                    return self::wpem_prepare_error_for_response(414);
+                }
+            }
             return parent::wpem_get_items($request);
         } else {
             $query_args = $this->wpem_prepare_objects_query($request);
