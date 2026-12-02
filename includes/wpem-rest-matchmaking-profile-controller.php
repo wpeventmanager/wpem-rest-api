@@ -1741,67 +1741,86 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
 
         if (in_array($your_matches_mode, array('exact', 'partial'), true)) {
 
-            // Current (authenticated) user's own matchmaking profile values
-            $own_skills = get_user_meta($current_user, '_skills', true);
-            $own_skills = is_array($own_skills) ? $own_skills : (array) maybe_unserialize($own_skills);
-            $own_skills_slugs = array_map('sanitize_title', $own_skills);
-
-            $own_interests = get_user_meta($current_user, '_interests', true);
-            $own_interests = is_array($own_interests) ? $own_interests : (array) maybe_unserialize($own_interests);
-            $own_interests_slugs = array_map('sanitize_title', $own_interests);
-
-            $own_profession = get_user_meta($current_user, '_profession', true);
-            if (is_array($own_profession)) {
-                $own_profession = implode('-', $own_profession);
-            }
-            $own_profession_slug = sanitize_title($own_profession);
-
-            $final_users = [];
-            foreach ($users as $user) {
-                $user_skills_slugs = array_map('sanitize_title', (array) maybe_unserialize($user['skills'] ?? ''));
-                $user_interests_slugs = array_map('sanitize_title', (array) maybe_unserialize($user['interests'] ?? ''));
-
-                $user_profession_raw = $user['profession'] ?? '';
-                if (is_array($user_profession_raw)) {
-                    $user_profession_raw = implode('-', $user_profession_raw);
+            // Raw profile value (string / array / serialized) => clean list of slugs.
+            // Empty values ('' and '0') are dropped so an empty field is really "empty".
+            $to_slugs = function ($raw) {
+                $raw   = maybe_unserialize($raw);
+                $items = is_array($raw) ? $raw : array($raw);
+                $slugs = array();
+                foreach ($items as $item) {
+                    if (!is_scalar($item)) {
+                        continue;
+                    }
+                    $item = trim((string) $item);
+                    if ($item === '' || $item === '0') {
+                        continue;
+                    }
+                    $slugs[] = sanitize_title($item);
                 }
-                $user_profession_slug = sanitize_title($user_profession_raw);
+                return array_values(array_unique(array_filter($slugs)));
+            };
+
+            // Current (authenticated) user's own matchmaking profile values
+            $own_skills_slugs     = $to_slugs(get_user_meta($current_user, '_skills', true));
+            $own_interests_slugs  = $to_slugs(get_user_meta($current_user, '_interests', true));
+            $own_profession_slugs = $to_slugs(get_user_meta($current_user, '_profession', true));
+
+            // Nothing filled on the current user's profile => nothing to match against.
+            $own_has_data = !empty($own_skills_slugs) || !empty($own_interests_slugs) || !empty($own_profession_slugs);
+
+            $final_users  = [];
+            $match_scores = []; // user_id => match_percentage (used only for sorting)
+
+            foreach ($users as $user) {
+                $uid = (int) $user['user_id'];
+
+                if (!$own_has_data) {
+                    break; // no matches for exact or partial
+                }
 
                 if ($your_matches_mode === 'exact') {
-                    // Exact match: participant must match ALL of the current user's
+                    // Exact match: participant must have ALL of the current user's
                     // set skills AND interests AND profession.
+                    $user_skills_slugs     = $to_slugs($user['skills'] ?? '');
+                    $user_interests_slugs  = $to_slugs($user['interests'] ?? '');
+                    $user_profession_slugs = $to_slugs($user['profession'] ?? '');
+
                     $match = true;
 
-                    if (!empty($own_skills_slugs)) {
-                        $skills_match = count(array_intersect($own_skills_slugs, $user_skills_slugs)) === count($own_skills_slugs);
-                        if (!$skills_match) {
+                    if (!empty($own_skills_slugs) && count(array_intersect($own_skills_slugs, $user_skills_slugs)) !== count($own_skills_slugs)) {
                             $match = false;
                         }
-                    }
-
-                    if (!empty($own_interests_slugs)) {
-                        $interests_match = count(array_intersect($own_interests_slugs, $user_interests_slugs)) === count($own_interests_slugs);
-                        if (!$interests_match) {
+                    if (!empty($own_interests_slugs) && count(array_intersect($own_interests_slugs, $user_interests_slugs)) !== count($own_interests_slugs)) {
                             $match = false;
                         }
-                    }
-
-                    if (!empty($own_profession_slug) && $user_profession_slug !== $own_profession_slug) {
+                    if (!empty($own_profession_slugs) && empty(array_intersect($own_profession_slugs, $user_profession_slugs))) {
                         $match = false;
                     }
                 } else {
-                    // Partial match: participant must match AT LEAST ONE of
-                    // profession OR skills OR interests.
-                    $has_profession_match = empty($own_profession_slug) || ($user_profession_slug === $own_profession_slug);
-                    $has_skill_match = empty($own_skills_slugs) || !empty(array_intersect($own_skills_slugs, $user_skills_slugs));
-                    $has_interest_match = empty($own_interests_slugs) || !empty(array_intersect($own_interests_slugs, $user_interests_slugs));
-
-                    $match = $has_profession_match || $has_skill_match || $has_interest_match;
+                    // Partial match: list the participant ONLY when the match percentage shown on the
+                    // card (wpem_get_matchmaking_match_details: interests 50% / skills 30% / profession 20%)
+                    // is greater than 0, i.e. at least one interest, skill or profession is really shared.
+                    $match = false;
+                    if (function_exists('wpem_get_matchmaking_match_details')) {
+                        $details = wpem_get_matchmaking_match_details($uid, $current_user);
+                        $percent = isset($details['match_percentage']) ? (float) $details['match_percentage'] : 0.0;
+                        if ($percent > 0) {
+                            $match = true;
+                            $match_scores[$uid] = $percent;
+                        }
+                    }
                 }
 
                 if ($match) {
                     $final_users[] = $user;
                 }
+            }
+
+            // Partial mode: best match first.
+            if ($your_matches_mode === 'partial' && !empty($final_users)) {
+                usort($final_users, function ($a, $b) use ($match_scores) {
+                    return ($match_scores[(int) $b['user_id']] ?? 0) <=> ($match_scores[(int) $a['user_id']] ?? 0);
+                });
             }
         } else {
             // Default filtering (search, profession, company_name, country, city, experience, skills, interests)
