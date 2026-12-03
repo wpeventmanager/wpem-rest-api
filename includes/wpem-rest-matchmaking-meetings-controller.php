@@ -996,6 +996,12 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         );
 
         /**
+         * Push notification hook (handled in wpem-rest-push-controller.php).
+         * The handler is fully guarded, so it can never break meeting creation.
+         */
+        do_action('wpem_rest_meeting_created', $meeting_id, $user_id, array_values($participants), $participant_status_array, $event_id);
+
+        /**
          * response
          */
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

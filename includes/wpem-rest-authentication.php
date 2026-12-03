@@ -646,6 +646,19 @@ class WPEM_REST_Authentication extends WPEM_REST_CRUD_Controller
 				),
 			)
 		);
+		// Save the FCM token of the logged-in user (bearer token required).
+		register_rest_route(
+			'wpem',
+			'/generate-fcm-token',
+			array(
+				array(
+					'methods' => WP_REST_Server::CREATABLE,
+					'callback' => array($this, 'wpem_generate_fcm_token'),
+					'permission_callback' => array($this, 'wpem_fcm_token_permission_check'),
+					'args' => array(),
+				),
+			)
+		);
 		register_rest_route(
 			'wpem',
 			'/login',
@@ -657,6 +670,49 @@ class WPEM_REST_Authentication extends WPEM_REST_CRUD_Controller
 				),
 			)
 		);
+	}
+
+	/**
+	 * Same access rules as the rest of the app endpoints (bearer token).
+	 *
+	 * @param WP_REST_Request $request
+	 * @return bool|mixed
+	 */
+	public function wpem_fcm_token_permission_check($request)
+	{
+		$auth_check = $this->wpem_check_authorized_user();
+		if ($auth_check) {
+			return $auth_check;
+		}
+		return true;
+	}
+
+	/**
+	 * FCM token generation.
+	 * POST /wp-json/wpem/generate-fcm-token
+	 * Body: { "fcm_token": "..." }. The token is added to the user's fcm_token array (stored once in user meta).
+	 * Blank token => nothing is stored.
+	 *
+	 * @since 1.4.7
+	 */
+	public function wpem_generate_fcm_token($request)
+	{
+		$user_id = (int) wpem_rest_get_current_user_id();
+		$raw     = $request->get_param('fcm_token');
+		$blank   = !is_string($raw) || '' === trim($raw);
+
+		if (!$blank) {
+			if (!class_exists('WPEM_REST_Push_Controller') || '' === WPEM_REST_Push_Controller::wpem_clean_token($raw)) {
+				return new WP_REST_Response(array(
+					'code'    => 400,
+					'status'  => 'ERROR',
+					'message' => 'Invalid fcm_token.',
+				), 400);
+			}
+			WPEM_REST_Push_Controller::wpem_store_token($user_id, $raw);
+		}
+
+		return self::wpem_prepare_error_for_response(200);
 	}
 
 	/**
@@ -731,6 +787,15 @@ class WPEM_REST_Authentication extends WPEM_REST_CRUD_Controller
 				}
 
 				$token = $this->wpem_generate_jwt_token($user->ID, $password);
+
+				// Optional: the app can send its FCM token at login (blank = ignored) so this device receives push notifications.
+				if (!empty($params['fcm_token']) && class_exists('WPEM_REST_Push_Controller')) {
+					try {
+						WPEM_REST_Push_Controller::wpem_store_token($user_id, $params['fcm_token']);
+					} catch (\Throwable $e) {
+						unset($e); // A push problem must never break login.
+					}
+				}
 				$is_matchmaking = get_user_meta($user_id, '_matchmaking_profile', true) ? 1 : 0;
 				$enable_matchmaking = get_option('enable_matchmaking', false) ? 1 : 0;
 
@@ -751,8 +816,11 @@ class WPEM_REST_Authentication extends WPEM_REST_CRUD_Controller
 				$user_login = get_user_meta($user_id, 'user_login', true);
 				$print_badge_mode = get_user_meta($user_id, 'wpem_print_badge_mode', true) ?? 0;
 
+				$fcm_token = $request->get_param('fcm_token') ?: null;
+
 				$data = array(
 					'token' => $token,
+					'fcm_token' => $fcm_token,
 					'user' => array(
 						'user_id' => $user_id,
 						'user_email' => $user_email,

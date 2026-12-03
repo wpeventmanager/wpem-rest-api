@@ -1,0 +1,366 @@
+<?php
+/**
+ * REST API Push Notification controller
+ *
+ * - Keeps the FCM tokens of a user (one device = one token) and sends pushes through the central
+ *   relay (wp-eventmanager.com), which owns the Firebase key.
+ * - Tokens are stored in ONE user-meta row (key: fcm_token) that holds an array of tokens, on THIS
+ *   site (nothing is stored centrally). A user can be logged in on many devices.
+ *
+ * Routes (they live in their own files):
+ *   POST /wp-json/wpem/generate-fcm-token  -> includes/wpem-rest-authentication.php
+ *   POST /wp-json/wpem/applogout           -> includes/wpem-rest-app-logout.php
+ *
+ * @since 1.4.7
+ */
+
+defined('ABSPATH') || exit;
+
+class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
+{
+    /**
+     * Endpoint namespace.
+     *
+     * @var string
+     */
+    protected $namespace = 'wpem';
+
+    /**
+     * Route base.
+     *
+     * @var string
+     */
+    protected $rest_base = 'app-push-notification';
+
+    /**
+     * User meta key holding one row per FCM token (one row per device).
+     */
+    const META_KEY = 'fcm_token';
+
+    /**
+     * Max devices (tokens) kept per user.
+     */
+    const MAX_TOKENS = 10;
+
+    /**
+     * Pending pushes, sent after the response has been delivered.
+     *
+     * @var array
+     */
+    private static $queue = array();
+
+    /**
+     * @var bool
+     */
+    private static $shutdown_hooked = false;
+
+    public function __construct()
+    {
+        add_action('wpem_rest_meeting_created', array(__CLASS__, 'wpem_on_meeting_created'), 10, 5);
+    }
+
+    /**
+     * Validate an FCM token string.
+     *
+     * @param mixed $token
+     * @return string Empty string when invalid.
+     */
+    public static function wpem_clean_token($token)
+    {
+        $token = is_string($token) ? trim($token) : '';
+        if (strlen($token) < 5 || strlen($token) > 4096 || !preg_match('/^[A-Za-z0-9:_\-\.]+$/', $token)) {
+            return '';
+        }
+        return $token;
+    }
+
+    /**
+     * Get all FCM tokens of a user (always a clean, unique, re-indexed array).
+     * Also understands the old format (one meta row per token).
+     *
+     * @param int $user_id
+     * @return string[]
+     */
+    public static function wpem_get_tokens($user_id)
+    {
+        $rows   = (array) get_user_meta((int) $user_id, self::META_KEY, false);
+        $tokens = array();
+
+        foreach ($rows as $row) {
+            foreach ((array) maybe_unserialize($row) as $token) {
+                if (is_string($token) && '' !== trim($token)) {
+                    $tokens[] = trim($token);
+                }
+            }
+        }
+
+        return array_values(array_unique($tokens));
+    }
+
+    /**
+     * Save the token list of a user as ONE meta row holding an array.
+     * Old per-token rows are removed. An empty list removes the meta completely.
+     *
+     * @param int      $user_id
+     * @param string[] $tokens
+     * @return bool True when the list is stored.
+     */
+    private static function wpem_save_tokens($user_id, $tokens)
+    {
+        $user_id = (int) $user_id;
+        $tokens  = array_values(array_unique(array_filter((array) $tokens)));
+
+        // Keep only the newest MAX_TOKENS devices.
+        if (count($tokens) > self::MAX_TOKENS) {
+            $tokens = array_slice($tokens, -self::MAX_TOKENS);
+        }
+
+        $rows = (array) get_user_meta($user_id, self::META_KEY, false);
+        if (1 === count($rows) && $rows[0] === $tokens) {
+            return true; // Already stored exactly like this.
+        }
+
+        delete_user_meta($user_id, self::META_KEY);
+        if (empty($tokens)) {
+            return true;
+        }
+
+        $saved = add_user_meta($user_id, self::META_KEY, $tokens, true);
+        if (!$saved) {
+            error_log('WPEM REST: could not save fcm_token meta for user ' . $user_id); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+        }
+        return (bool) $saved;
+    }
+
+    /**
+     * Store a token in the user's meta (inside the token array). Blank / invalid tokens are ignored.
+     * Reusable (the login API and generate-fcm-token API call this).
+     *
+     * @param int   $user_id
+     * @param mixed $token
+     * @return bool True when a valid token is stored for the user.
+     */
+    public static function wpem_store_token($user_id, $token)
+    {
+        $user_id = (int) $user_id;
+        $token   = self::wpem_clean_token($token);
+
+        if (!$user_id || '' === $token) {
+            return false;
+        }
+
+        try {
+            // One physical phone = one account: remove this token from any other user on this site.
+            $others = get_users(array(
+                'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+                    'relation' => 'OR',
+                    array(
+                        'key'     => self::META_KEY,
+                        'value'   => $token,
+                        'compare' => '=',
+                    ),
+                    array(
+                        'key'     => self::META_KEY,
+                        'value'   => '"' . $token . '"',
+                        'compare' => 'LIKE',
+                    ),
+                ),
+                'exclude'    => array($user_id),
+                'fields'     => 'ID',
+                'number'     => 20,
+            ));
+            foreach ($others as $other_id) {
+                self::wpem_remove_token((int) $other_id, $token);
+            }
+        } catch (\Throwable $e) {
+            // Cleaning other users must never stop this user's token from being saved.
+            error_log('WPEM REST: fcm_token cleanup failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+        }
+
+        $tokens = self::wpem_get_tokens($user_id);
+        $tokens = array_values(array_diff($tokens, array($token)));
+        $tokens[] = $token; // Newest device goes last.
+
+        return self::wpem_save_tokens($user_id, $tokens);
+    }
+
+    /**
+     * Remove ONE token from a user's token array. Blank / invalid token => nothing is removed.
+     * Reusable (the logout API and the push sender call this).
+     *
+     * @param int   $user_id
+     * @param mixed $token
+     * @return bool True when the token was found and removed.
+     */
+    public static function wpem_remove_token($user_id, $token)
+    {
+        $user_id = (int) $user_id;
+        $token   = is_string($token) ? trim($token) : '';
+
+        if (!$user_id || '' === $token) {
+            return false;
+        }
+
+        $tokens    = self::wpem_get_tokens($user_id);
+        $remaining = array_values(array_diff($tokens, array($token)));
+
+        if (count($remaining) === count($tokens)) {
+            return false;
+        }
+
+        self::wpem_save_tokens($user_id, $remaining);
+        return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Sending                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Queue a push for a user. Never throws and never blocks the REST response.
+     *
+     * @param int    $user_id Recipient.
+     * @param string $title   Notification title.
+     * @param string $body    Notification body (keep generic, no private content).
+     * @param array  $data    Small key => scalar map passed to the app (type, meeting_id ...).
+     */
+    public static function wpem_notify_user($user_id, $title, $body, $data = array())
+    {
+        try {
+            if (!apply_filters('wpem_rest_push_enabled', true, $user_id)) {
+                return;
+            }
+            $tokens = self::wpem_get_tokens((int) $user_id);
+            if (empty($tokens)) {
+                error_log('notification NOT sent, user ' . $user_id . ' has no fcm_token | message - ' . $body);
+                return;
+            }
+
+            error_log('notification user - ' . $user_id . ' | message - ' . $body);
+            $data['site_url'] = untrailingslashit(home_url());
+
+            self::$queue[] = array(
+                'user_id' => (int) $user_id,
+                'tokens'  => $tokens,
+                'title'   => (string) $title,
+                'body'    => (string) $body,
+                'data'    => $data,
+            );
+
+            if (!self::$shutdown_hooked) {
+                self::$shutdown_hooked = true;
+                add_action('shutdown', array(__CLASS__, 'wpem_flush_queue'), 99);
+            }
+        } catch (\Throwable $e) {
+            // Push must never break the main request.
+            unset($e);
+        }
+    }
+
+    /**
+     * Send queued pushes after the response has been sent to the app.
+     */
+    public static function wpem_flush_queue()
+    {
+        if (empty(self::$queue)) {
+            return;
+        }
+
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+
+        $url = defined('WPEM_PUSH_CENTRAL_URL')
+            ? WPEM_PUSH_CENTRAL_URL
+            : 'https://wp-eventmanager.com/wp-json/wpem-push/v1/send';
+        $url = apply_filters('wpem_rest_push_central_url', $url);
+
+        $queue       = self::$queue;
+        self::$queue = array();
+
+        foreach ($queue as $item) {
+            try {
+                foreach (array_chunk($item['tokens'], 20) as $chunk) {
+                    $res = wp_remote_post($url, array(
+                        'timeout' => 10,
+                        'headers' => array('Content-Type' => 'application/json; charset=utf-8'),
+                        'body'    => wp_json_encode(array(
+                            'tokens' => $chunk,
+                            'title'  => $item['title'],
+                            'body'   => $item['body'],
+                            'data'   => $item['data'],
+                        )),
+                    ));
+
+                    if (is_wp_error($res) || 200 !== (int) wp_remote_retrieve_response_code($res)) {
+                        continue;
+                    }
+
+                    $json = json_decode(wp_remote_retrieve_body($res), true);
+                    if (is_array($json) && !empty($json['invalid_tokens']) && is_array($json['invalid_tokens'])) {
+                        // Dead / uninstalled devices: stop sending to them.
+                        foreach ($json['invalid_tokens'] as $dead) {
+                            self::wpem_remove_token($item['user_id'], $dead);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                unset($e);
+            }
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Events                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * A meeting was created: notify every participant.
+     *
+     * @param int   $meeting_id
+     * @param int   $host_id
+     * @param array $participants            User IDs.
+     * @param array $participant_status_map  [user_id => status] (-1 pending, 1 accepted).
+     * @param int   $event_id
+     */
+    public static function wpem_on_meeting_created($meeting_id, $host_id, $participants, $participant_status_map, $event_id)
+    {
+        try {
+            $host = get_userdata((int) $host_id);
+            $name = '';
+            if ($host) {
+                $name = !empty($host->display_name) ? $host->display_name : trim(get_user_meta($host_id, 'first_name', true) . ' ' . get_user_meta($host_id, 'last_name', true));
+            }
+            if ('' === $name) {
+                $name = __('Someone', 'wpem-rest-api');
+            }
+
+            foreach ((array) $participants as $pid) {
+                $pid       = (int) $pid;
+                $is_auto   = isset($participant_status_map[$pid]) && 1 === (int) $participant_status_map[$pid];
+
+                if ($is_auto) {
+                    $title = __('Meeting Scheduled', 'wpem-rest-api');
+                    /* translators: %s: name of the person who created the meeting. */
+                    $body  = sprintf(__('%s scheduled a meeting with you.', 'wpem-rest-api'), $name);
+                    $type  = 'meeting_scheduled';
+                } else {
+                    $title = __('New Meeting Request', 'wpem-rest-api');
+                    /* translators: %s: name of the person who sent the request. */
+                    $body  = sprintf(__('%s sent you a meeting request.', 'wpem-rest-api'), $name);
+                    $type  = 'meeting_request';
+                }
+
+                self::wpem_notify_user($pid, $title, $body, array(
+                    'type'       => $type,
+                    'meeting_id' => (int) $meeting_id,
+                    'event_id'   => (int) $event_id,
+                ));
+            }
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+}
+
+new WPEM_REST_Push_Controller();
