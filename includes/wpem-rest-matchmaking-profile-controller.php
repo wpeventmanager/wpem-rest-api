@@ -1584,6 +1584,16 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
             }
         }
         
+        $participant_activation = get_option('participant_activation') ? get_option('participant_activation') : 'auto';
+        if($participant_activation === "auto") {
+            return wp_send_json([
+				'code'    => 400,
+				'status'  => 'ERROR',
+				'message' => __('Only allow when participant activation mode is manual.', 'wpem-rest-api'),
+			]);
+        }
+
+        
         $params = $request->get_json_params();
         $registration_id = isset($params['registration_id']) ? trim($params['registration_id']) : 0;
         $profile_status = isset($params['profile_status']) ? $params['profile_status'] : 0;
