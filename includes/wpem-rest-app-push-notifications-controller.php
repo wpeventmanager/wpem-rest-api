@@ -146,6 +146,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         $token   = self::wpem_clean_token($token);
 
         if (!$user_id || '' === $token) {
+            error_log('kkkk -- token NOT stored, user id or token is invalid | user: ' . $user_id);
             return false;
         }
 
@@ -170,6 +171,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                 'number'     => 20,
             ));
             foreach ($others as $other_id) {
+                error_log('kkkk -- same token was on user ' . $other_id . ', moved to user ' . $user_id);
                 self::wpem_remove_token((int) $other_id, $token);
             }
         } catch (\Throwable $e) {
@@ -181,7 +183,10 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         $tokens = array_values(array_diff($tokens, array($token)));
         $tokens[] = $token; // Newest device goes last.
 
-        return self::wpem_save_tokens($user_id, $tokens);
+        // return self::wpem_save_tokens($user_id, $tokens);
+        $result = self::wpem_save_tokens($user_id, $tokens);
+        error_log('kkkk -- token stored for user ' . $user_id . ' | saved: ' . ($result ? 'yes' : 'no') . ' | total tokens: ' . count($tokens));
+        return $result;
     }
 
     /**
@@ -228,15 +233,16 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     {
         try {
             if (!apply_filters('wpem_rest_push_enabled', true, $user_id)) {
+                error_log('kkkk -- disabled by wpem_rest_push_enabled filter, user ' . $user_id);
                 return;
             }
             $tokens = self::wpem_get_tokens((int) $user_id);
             if (empty($tokens)) {
-                error_log('notification NOT sent, user ' . $user_id . ' has no fcm_token | message - ' . $body);
+                error_log('kkkk -- NOT sent, user ' . $user_id . ' has no fcm_token | message - ' . $body);
                 return;
             }
 
-            error_log('notification user - ' . $user_id . ' | message - ' . $body);
+            error_log('kkkk -- queued for user ' . $user_id . ' | tokens: ' . count($tokens) . ' | message - ' . $body);
             $data['site_url'] = untrailingslashit(home_url());
 
             self::$queue[] = array(
@@ -253,7 +259,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
             }
         } catch (\Throwable $e) {
             // Push must never break the main request.
-            unset($e);
+            error_log('kkkk -- exception while queueing: ' . $e->getMessage());
         }
     }
 
@@ -270,13 +276,17 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
             fastcgi_finish_request();
         }
 
+        // $url = defined('WPEM_PUSH_CENTRAL_URL')
+        //     ? WPEM_PUSH_CENTRAL_URL
+        //     : 'https://wp-eventmanager.com/wp-json/wpem-push/v1/send';
         $url = defined('WPEM_PUSH_CENTRAL_URL')
             ? WPEM_PUSH_CENTRAL_URL
-            : 'https://wp-eventmanager.com/wp-json/wpem-push/v1/send';
+            : 'https://staging-wpeventmanager.temp312.kinsta.cloud/wp-json/wpem-push/v1/send';
         $url = apply_filters('wpem_rest_push_central_url', $url);
 
         $queue       = self::$queue;
         self::$queue = array();
+        error_log('kkkk -- sending to relay: ' . $url);
 
         foreach ($queue as $item) {
             try {
@@ -292,20 +302,27 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                         )),
                     ));
 
-                    if (is_wp_error($res) || 200 !== (int) wp_remote_retrieve_response_code($res)) {
+                    if (is_wp_error($res)) {
+                        error_log('kkkk -- relay request error, user ' . $item['user_id'] . ': ' . $res->get_error_message());
                         continue;
                     }
+                    if (200 !== (int) wp_remote_retrieve_response_code($res)) {
+                        error_log('kkkk -- relay returned HTTP ' . wp_remote_retrieve_response_code($res) . ', user ' . $item['user_id'] . ': ' . wp_remote_retrieve_body($res));
+                        continue;
+                    }
+                    error_log('kkkk -- relay response, user ' . $item['user_id'] . ': ' . wp_remote_retrieve_body($res));
 
                     $json = json_decode(wp_remote_retrieve_body($res), true);
                     if (is_array($json) && !empty($json['invalid_tokens']) && is_array($json['invalid_tokens'])) {
                         // Dead / uninstalled devices: stop sending to them.
                         foreach ($json['invalid_tokens'] as $dead) {
+                            error_log('kkkk -- invalid token removed for user ' . $item['user_id'] . ': ' . substr($dead, 0, 12));
                             self::wpem_remove_token($item['user_id'], $dead);
                         }
                     }
                 }
             } catch (\Throwable $e) {
-                unset($e);
+                error_log('kkkk -- exception while sending: ' . $e->getMessage());
             }
         }
     }
@@ -353,6 +370,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
 
                 self::wpem_notify_user($pid, $title, $body, array(
                     'type'       => $type,
+                    'screen'     => 'meeting_created', // The app opens this screen when the notification is tapped.
                     'meeting_id' => (int) $meeting_id,
                     'event_id'   => (int) $event_id,
                 ));
