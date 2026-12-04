@@ -1644,18 +1644,41 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
         if (!empty($filters['event_id'])) {
             $requested_event_id = absint($filters['event_id']);
 
-            // The viewer's OWN "Event Participation" toggle controls whether OTHER users can
-            // see the viewer's profile for this event. It must NOT block the viewer from
-            // searching. The viewer only needs to be registered for the event.
-            if (empty($this->wpem_get_user_registration_ids_by_email($current_user, $requested_event_id))) {
-                return new WP_REST_Response(
-                    array(
-                        'code'    => 404,
-                        'status'  => 'Not found',
-                        'message' => 'You are not registered for this event.',
-                    ),
-                    404
-                );
+            // Admin / API access (valid API key) users do not need to be registered for the event
+            // (is_organizer = 1 for admin or a non expired API key, same helper the other APIs use).
+            $user_status = wpem_get_user_login_status($current_user);
+
+            if (!empty($user_status['is_organizer'])) {
+                // API key limited to "selected events": only those events are allowed (admin = all events).
+                if (!user_can($current_user, 'manage_options')) {
+                    global $wpdb;
+                    $table_name = esc_sql($wpdb->prefix . 'wpem_rest_api_keys');
+                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+                    $key_row = $wpdb->get_row($wpdb->prepare("SELECT event_show_by, selected_events FROM {$table_name} WHERE user_id = %d", $current_user), ARRAY_A);
+                    $selected_events = isset($key_row['selected_events']) ? maybe_unserialize($key_row['selected_events']) : array();
+
+                    if (isset($key_row['event_show_by']) && 'selected' === $key_row['event_show_by'] && !empty($selected_events) && is_array($selected_events)) {
+                        if (!in_array($requested_event_id, array_map('absint', $selected_events), true)) {
+                            $response_data = self::wpem_prepare_error_for_response(403);
+                            $response_data['message'] = __('You do not have access to this event.', 'wpem-rest-api');
+                            return wp_send_json($response_data);
+                        }
+                    }
+                }
+            } else {
+                // Normal user: the viewer's OWN "Event Participation" toggle controls whether OTHER users can
+                // see the viewer's profile for this event. It must NOT block the viewer from
+                // searching. The viewer only needs to be registered for the event.
+                if (empty($this->wpem_get_user_registration_ids_by_email($current_user, $requested_event_id))) {
+                    return new WP_REST_Response(
+                        array(
+                            'code'    => 404,
+                            'status'  => 'Not found',
+                            'message' => 'You are not registered for this event.',
+                        ),
+                        404
+                    );
+                }
             }
         }
 
