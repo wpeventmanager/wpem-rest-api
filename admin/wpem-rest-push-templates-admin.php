@@ -1,0 +1,197 @@
+<?php
+defined('ABSPATH') || exit;
+
+/**
+ * "App Push Notification Templates" tab of the Rest API settings page.
+ *
+ * Views (query arg `view`): list (default) | add | edit.
+ * Saving / deleting goes through admin-post.php (nonce + capability checked), then redirects back.
+ *
+ * The notification event is chosen once, when the template is created. Afterwards only the title and
+ * the message can be edited. The screen the app opens is never set here, it comes from the event.
+ *
+ * @since 1.4.8
+ */
+class WPEM_Rest_Push_Templates_Admin
+{
+    const TAB          = 'push-templates';
+    const NONCE_ACTION = 'wpem_rest_push_template';
+    const NONCE_NAME   = 'wpem_push_template_nonce';
+
+    public function __construct()
+    {
+        add_action('admin_post_wpem_rest_save_push_template', array($this, 'wpem_handle_save'));
+        add_action('admin_post_wpem_rest_delete_push_template', array($this, 'wpem_handle_delete'));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Helpers                                                             */
+    /* ------------------------------------------------------------------ */
+
+    public static function wpem_tab_url($args = array())
+    {
+        return add_query_arg(
+            array_merge(
+                array('post_type' => 'event_listing', 'page' => 'wpem-rest-api-settings', 'tab' => self::TAB),
+                $args
+            ),
+            admin_url('edit.php')
+        );
+    }
+
+    private static function wpem_flash_key()
+    {
+        return 'wpem_push_tpl_flash_' . get_current_user_id();
+    }
+
+    private static function wpem_set_flash($type, $message, $draft = array())
+    {
+        set_transient(self::wpem_flash_key(), array('type' => $type, 'message' => $message, 'draft' => $draft), 60);
+    }
+
+    private static function wpem_take_flash()
+    {
+        $flash = get_transient(self::wpem_flash_key());
+        if ($flash) {
+            delete_transient(self::wpem_flash_key());
+        }
+        return is_array($flash) ? $flash : array();
+    }
+
+    /**
+     * Data for the admin JavaScript (events, tags, samples, defaults).
+     */
+    public static function wpem_get_js_config()
+    {
+        $events = array();
+        foreach (WPEM_REST_Push_Templates::get_events() as $key => $event) {
+            $tags = array();
+            foreach (WPEM_REST_Push_Templates::get_event_tags($key) as $tag => $def) {
+                $tags[] = array('tag' => $tag, 'label' => $def['label']);
+            }
+            $events[$key] = array(
+                'label'           => $event['label'],
+                'description'     => $event['description'],
+                'recipient'       => $event['recipient'],
+                'screen'          => WPEM_REST_Push_Templates::get_screen($key),
+                'tags'            => $tags,
+                'default_title'   => $event['default_title'],
+                'default_message' => $event['default_message'],
+            );
+        }
+
+        $samples = array();
+        foreach (WPEM_REST_Push_Templates::get_tag_definitions() as $tag => $def) {
+            $samples[$tag] = $def['sample'];
+        }
+
+        $app_name = get_option('wpem_rest_api_app_name');
+
+        return array(
+            'events'  => $events,
+            'samples' => $samples,
+            'appName' => $app_name ? $app_name : 'WP Event Manager',
+            'appLogo' => esc_url_raw((string) get_option('wpem_rest_api_app_logo')),
+            'i18n'    => array(
+                'noScreen'   => __('Nothing opens (information only)', 'wpem-rest-api'),
+                'now'        => __('now', 'wpem-rest-api'),
+                'emptyTitle' => __('Notification title', 'wpem-rest-api'),
+                'emptyBody'  => __('Your notification message will appear here.', 'wpem-rest-api'),
+                'pickEvent'  => __('Select a notification event to see the tags you can use.', 'wpem-rest-api'),
+            ),
+        );
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Form handlers                                                       */
+    /* ------------------------------------------------------------------ */
+
+    public function wpem_handle_save()
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to do this.', 'wpem-rest-api'), '', array('response' => 403));
+        }
+        check_admin_referer(self::NONCE_ACTION, self::NONCE_NAME);
+
+        $mode    = (isset($_POST['mode']) && 'edit' === $_POST['mode']) ? 'edit' : 'add';
+        $key     = isset($_POST['notification_event']) ? sanitize_key(wp_unslash($_POST['notification_event'])) : '';
+        $title   = isset($_POST['title']) ? sanitize_text_field(wp_unslash($_POST['title'])) : '';
+        $message = isset($_POST['message']) ? sanitize_textarea_field(wp_unslash($_POST['message'])) : '';
+
+        $result = WPEM_REST_Push_Templates::save_template($key, $title, $message, 'add' === $mode);
+
+        if (is_wp_error($result)) {
+            self::wpem_set_flash('error', $result->get_error_message(), array('title' => $title, 'message' => $message));
+            $args = ('edit' === $mode) ? array('view' => 'edit', 'event' => $key) : array('view' => 'add', 'event' => $key);
+            wp_safe_redirect(self::wpem_tab_url($args));
+            exit;
+        }
+
+        self::wpem_set_flash('success', ('add' === $mode)
+            ? __('Template created successfully.', 'wpem-rest-api')
+            : __('Template updated successfully.', 'wpem-rest-api'));
+        wp_safe_redirect(self::wpem_tab_url());
+        exit;
+    }
+
+    public function wpem_handle_delete()
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to do this.', 'wpem-rest-api'), '', array('response' => 403));
+        }
+        check_admin_referer(self::NONCE_ACTION, self::NONCE_NAME);
+
+        $key = isset($_REQUEST['notification_event']) ? sanitize_key(wp_unslash($_REQUEST['notification_event'])) : '';
+
+        if (WPEM_REST_Push_Templates::delete_template($key)) {
+            self::wpem_set_flash('success', __('Template deleted. This event now uses the default message.', 'wpem-rest-api'));
+        } else {
+            self::wpem_set_flash('error', __('Template not found.', 'wpem-rest-api'));
+        }
+        wp_safe_redirect(self::wpem_tab_url());
+        exit;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Output                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Page output (called from templates/wpem-rest-settings-push-templates.php).
+     */
+    public static function wpem_page_output()
+    {
+        wp_enqueue_script('wpem-rest-push-templates-js');
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- view switch only.
+        $view = isset($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : 'list';
+        $key  = isset($_GET['event']) ? sanitize_key(wp_unslash($_GET['event'])) : '';
+        // phpcs:enable
+
+        $flash     = self::wpem_take_flash();
+        $templates = WPEM_REST_Push_Templates::get_templates();
+        $events    = WPEM_REST_Push_Templates::get_events();
+
+        if ('edit' === $view && (!isset($templates[$key]) || !isset($events[$key]))) {
+            $view = 'list';
+        }
+        if ('add' === $view && count($templates) >= count($events)) {
+            $view = 'list';
+        }
+        if (!in_array($view, array('list', 'add', 'edit'), true)) {
+            $view = 'list';
+        }
+
+        include __DIR__ . '/templates/html-push-templates.php';
+    }
+
+    /**
+     * Highlight [tags] inside an already escaped string.
+     */
+    public static function wpem_highlight_tags($text)
+    {
+        return preg_replace('/\[([a-z_]+)\]/', '<span class="wpem-push-tag">[$1]</span>', esc_html($text));
+    }
+}
+
+new WPEM_Rest_Push_Templates_Admin();

@@ -222,6 +222,49 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     /* ------------------------------------------------------------------ */
 
     /**
+     * Send a notification EVENT to a user.
+     *
+     * 1. builds title + message from the admin template of the event (or the built-in default),
+     * 2. saves it in the user's notification history,
+     * 3. queues the push. The "screen" is decided here from the event key, never by the caller.
+     *
+     * @param string $event_key Notification event (meeting_request, new_registration ...).
+     * @param int    $user_id   Recipient.
+     * @param array  $tags      tag => value, used to fill the [tags] of the template.
+     * @param array  $data      Extra key => scalar map for the app (meeting_id, event_id ...).
+     * @return int Notification history id, 0 when nothing was sent.
+     */
+    public static function wpem_dispatch($event_key, $user_id, $tags = array(), $data = array())
+    {
+        try {
+            $user_id = (int) $user_id;
+            $content = WPEM_REST_Push_Templates::render($event_key, $tags);
+            if (!$user_id || !$content) {
+                return 0;
+            }
+
+            $id = WPEM_REST_Notification_Store::insert($user_id, $event_key, $content['title'], $content['message'], $content['screen'], $data);
+
+            $payload = array_merge(
+                array(
+                    'type'   => $event_key,
+                    'screen' => $content['screen'],
+                ),
+                $data
+            );
+            if ($id) {
+                $payload['notification_id'] = $id;
+            }
+
+            self::wpem_notify_user($user_id, $content['title'], $content['message'], $payload);
+            return $id;
+        } catch (\Throwable $e) {
+            error_log('kkkk -- exception in wpem_dispatch: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * Queue a push for a user. Never throws and never blocks the REST response.
      *
      * @param int    $user_id Recipient.
@@ -352,28 +395,25 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                 $name = __('Someone', 'wpem-rest-api');
             }
 
+            $tags = array_merge(
+                WPEM_REST_Push_Events::event_tags((int) $event_id),
+                array('meeting_host_name' => $name)
+            );
+
             foreach ((array) $participants as $pid) {
-                $pid       = (int) $pid;
-                $is_auto   = isset($participant_status_map[$pid]) && 1 === (int) $participant_status_map[$pid];
+                $pid     = (int) $pid;
+                $is_auto = isset($participant_status_map[$pid]) && 1 === (int) $participant_status_map[$pid];
 
-                if ($is_auto) {
-                    $title = __('Meeting Scheduled', 'wpem-rest-api');
-                    /* translators: %s: name of the person who created the meeting. */
-                    $body  = sprintf(__('%s scheduled a meeting with you.', 'wpem-rest-api'), $name);
-                    $type  = 'meeting_scheduled';
-                } else {
-                    $title = __('New Meeting Request', 'wpem-rest-api');
-                    /* translators: %s: name of the person who sent the request. */
-                    $body  = sprintf(__('%s sent you a meeting request.', 'wpem-rest-api'), $name);
-                    $type  = 'meeting_request';
-                }
-
-                self::wpem_notify_user($pid, $title, $body, array(
-                    'type'       => $type,
-                    'screen'     => 'meeting_created', // The app opens this screen when the notification is tapped.
-                    'meeting_id' => (int) $meeting_id,
-                    'event_id'   => (int) $event_id,
-                ));
+                // Title / message come from the admin template of the event; the screen from the event key.
+                self::wpem_dispatch(
+                    $is_auto ? 'meeting_scheduled' : 'meeting_request',
+                    $pid,
+                    $tags,
+                    array(
+                        'meeting_id' => (int) $meeting_id,
+                        'event_id'   => (int) $event_id,
+                    )
+                );
             }
         } catch (\Throwable $e) {
             unset($e);
