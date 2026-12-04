@@ -73,7 +73,11 @@ class WPEM_Rest_API
         include 'includes/wpem-rest-organizers-controller.php';
         include 'includes/wpem-rest-venues-controller.php';
         include 'includes/wpem-rest-forgot-password-controller.php';
+        include 'includes/wpem-rest-push-templates.php';
+        include 'includes/wpem-rest-notification-store.php';
+        include 'includes/wpem-rest-push-events.php';
         include 'includes/wpem-rest-app-push-notifications-controller.php';
+        include 'includes/wpem-rest-app-notifications-controller.php';
         include 'includes/wpem-rest-app-logout.php';
 
         // match making api
@@ -84,6 +88,9 @@ class WPEM_Rest_API
 
         // Activate
         register_activation_hook(__FILE__, array($this, 'wpem_install'));
+        register_deactivation_hook(__FILE__, array('WPEM_REST_Push_Events', 'unschedule_cron'));
+        // Notification history table (cheap option check, creates / upgrades the table once).
+        add_action('init', array('WPEM_REST_Notification_Store', 'maybe_install'), 5);
 
         // Add actions
         add_action('init', array($this, 'wpem_load_plugin_textdomain'), 12);
@@ -358,6 +365,7 @@ class WPEM_Rest_API
     {
         $this->wpem_check_rest_api_table();
         $this->wpem_init_user_roles();
+        WPEM_REST_Notification_Store::maybe_install();
     }
 }
 

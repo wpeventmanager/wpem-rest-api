@@ -103,6 +103,11 @@ class WPEM_Rest_API_Settings
 						),
 					),
 				),
+				'push-templates' => array(
+					'label' => __('App Push Notification Templates', 'wpem-rest-api'),
+					'icon' => 'push-templates',
+					'type' => 'template',
+				),
 			)
 		);
 	}
@@ -180,7 +185,12 @@ class WPEM_Rest_API_Settings
 				<div class="wpem-wrap">
 					<form method="post" name="wpem-rest-settings-form" <?php echo esc_attr($action); ?>>
 
-						<?php settings_fields($settings_group); ?>
+						<?php
+						// The push templates tab posts to admin-post.php; settings_fields() would add a conflicting "action" field.
+						if ('push-templates' !== $current_tab) {
+							settings_fields($settings_group);
+						}
+						?>
 						<div class="wpem-admin-left-sidebar">
 							<ul class="wpem-admin-left-menu">
 								<?php foreach ($this->settings as $key => $section) { ?>
@@ -213,10 +223,12 @@ class WPEM_Rest_API_Settings
 									}
 									include('templates/wpem-rest-settings-panel.php'); ?>
 								</div>
+								<?php if ('push-templates' !== $current_tab) : ?>
 								<p class="submit">
 									<input type="submit" class="button-primary wpem-backend-theme-button" id="save-changes"
 										value="<?php esc_html_e('Save Changes', 'wpem-rest-api'); ?>" />
 								</p>
+								<?php endif; ?>
 							</div>
 						</div>
 					</form>

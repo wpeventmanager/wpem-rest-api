@@ -19,7 +19,9 @@ $wpem_options = array(
 	'wpem_app_branding_settings',
 	'wpem_app_branding_dark_settings',
 	'wpem_rest_api_app_logo',
-	'wpem_rest_api_app_name'
+	'wpem_rest_api_app_name',
+	'wpem_rest_push_templates',
+	'wpem_rest_push_db_version'
 );
 
 foreach ( $wpem_options as $wpem_option ) {

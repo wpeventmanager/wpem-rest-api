@@ -21,6 +21,7 @@ class WPEM_Rest_API_Admin
         include 'wpem-rest-api-settings.php';
         include 'wpem-rest-api-keys.php';
         include 'wpem-rest-app-branding.php';
+        include 'wpem-rest-push-templates-admin.php';
         include 'wpem-rest-api-keys-table-list.php';
 
         $this->settings_page = new WPEM_Rest_API_Settings();
@@ -46,6 +47,11 @@ class WPEM_Rest_API_Admin
         if (isset($_GET['page']) && $_GET['page'] == 'wpem-rest-api-settings') {
 
             wp_enqueue_media();
+
+            // App push notification templates tab.
+            wp_enqueue_style('wpem-rest-push-templates', WPEM_REST_API_PLUGIN_URL . '/assets/css/push-templates.css', array(), WPEM_REST_API_VERSION);
+            wp_register_script('wpem-rest-push-templates-js', WPEM_REST_API_PLUGIN_URL . '/assets/js/push-templates.js', array('jquery'), WPEM_REST_API_VERSION, true);
+            wp_localize_script('wpem-rest-push-templates-js', 'wpemPushTemplates', WPEM_Rest_Push_Templates_Admin::wpem_get_js_config());
 
             wp_register_script('wpem-rest-api-admin-js', WPEM_REST_API_PLUGIN_URL . '/assets/js/admin.min.js', array('jquery', 'jquery-ui-core', 'jquery-ui-datepicker', 'wp-util', 'wp-color-picker'), WPEM_REST_API_VERSION, true);
             wp_localize_script(

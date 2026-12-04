@@ -1,0 +1,359 @@
+<?php
+/**
+ * App push notification templates.
+ *
+ * - Central registry of every notification event (key, label, screen the app opens, tags, defaults).
+ * - Stores the admin-created templates (title + message per event) in ONE option.
+ * - Renders a template: replaces [tags] with real values.
+ *
+ * The "screen" value is NOT editable from the admin. It is decided here, from the event key.
+ *
+ * To add a new notification event later, add it in get_events() (or use the
+ * `wpem_rest_push_events` filter) and fire it with WPEM_REST_Push_Controller::wpem_dispatch().
+ *
+ * @since 1.4.8
+ */
+
+defined('ABSPATH') || exit;
+
+class WPEM_REST_Push_Templates
+{
+    /**
+     * Option that holds all templates: [ event_key => [ title, message, created, updated ] ].
+     */
+    const OPTION = 'wpem_rest_push_templates';
+
+    /**
+     * Screen value for "information only" notifications (nothing opens on tap).
+     */
+    const SCREEN_NONE = 'null';
+
+    const TITLE_MAX   = 120;
+    const MESSAGE_MAX = 500;
+
+    /**
+     * Tags that can be used inside a title / message.
+     * `sample` is only used by the live preview in the admin.
+     *
+     * @return array tag => [ label, sample ]
+     */
+    public static function get_tag_definitions()
+    {
+        return apply_filters('wpem_rest_push_tags', array(
+            'meeting_host_name' => array(
+                'label'  => __('Name of the person who created the meeting', 'wpem-rest-api'),
+                'sample' => 'Priya Shah',
+            ),
+            'attendee_name'     => array(
+                'label'  => __('Name of the attendee', 'wpem-rest-api'),
+                'sample' => 'John Doe',
+            ),
+            'event_name'        => array(
+                'label'  => __('Event title', 'wpem-rest-api'),
+                'sample' => 'Tech Summit 2026',
+            ),
+            'event_start_date'  => array(
+                'label'  => __('Event start date', 'wpem-rest-api'),
+                'sample' => wp_date(get_option('date_format'), strtotime('+7 days')),
+            ),
+            'event_start_time'  => array(
+                'label'  => __('Event start time', 'wpem-rest-api'),
+                'sample' => wp_date(get_option('time_format'), strtotime('today 10:00')),
+            ),
+            'event_location'    => array(
+                'label'  => __('Event location', 'wpem-rest-api'),
+                'sample' => 'Mumbai, India',
+            ),
+            'site_name'         => array(
+                'label'  => __('Website name', 'wpem-rest-api'),
+                'sample' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES),
+            ),
+        ));
+    }
+
+    /**
+     * All notification events.
+     *
+     * @return array key => [ label, description, recipient, screen, tags[], default_title, default_message ]
+     */
+    public static function get_events()
+    {
+        $none = self::SCREEN_NONE;
+
+        $events = array(
+            'meeting_request'          => array(
+                'label'           => __('Meeting Request', 'wpem-rest-api'),
+                'description'     => __('A meeting request is sent and the participant still has to accept it.', 'wpem-rest-api'),
+                'recipient'       => __('Each meeting participant', 'wpem-rest-api'),
+                'screen'          => 'meeting_detail',
+                'tags'            => array('meeting_host_name', 'event_name'),
+                'default_title'   => __('New Meeting Request', 'wpem-rest-api'),
+                'default_message' => __('[meeting_host_name] sent you a meeting request.', 'wpem-rest-api'),
+            ),
+            'meeting_scheduled'        => array(
+                'label'           => __('Meeting Scheduled', 'wpem-rest-api'),
+                'description'     => __('A meeting is created and already accepted by the participant (auto-scheduled).', 'wpem-rest-api'),
+                'recipient'       => __('Each meeting participant', 'wpem-rest-api'),
+                'screen'          => 'meeting_detail',
+                'tags'            => array('meeting_host_name', 'event_name'),
+                'default_title'   => __('Meeting Scheduled', 'wpem-rest-api'),
+                'default_message' => __('[meeting_host_name] scheduled a meeting with you.', 'wpem-rest-api'),
+            ),
+            'new_registration'         => array(
+                'label'           => __('New Registration', 'wpem-rest-api'),
+                'description'     => __('Someone registers for an event.', 'wpem-rest-api'),
+                'recipient'       => __('The event author only', 'wpem-rest-api'),
+                'screen'          => 'attendee_detail',
+                'tags'            => array('attendee_name', 'event_name'),
+                'default_title'   => __('New Registration', 'wpem-rest-api'),
+                'default_message' => __('[attendee_name] registered for [event_name].', 'wpem-rest-api'),
+            ),
+            'registration_confirm'     => array(
+                'label'           => __('Registration Confirmed', 'wpem-rest-api'),
+                'description'     => __('A registration status changes to confirmed.', 'wpem-rest-api'),
+                'recipient'       => __('The attendee (registration author)', 'wpem-rest-api'),
+                'screen'          => 'event_detail',
+                'tags'            => array('attendee_name', 'event_name', 'event_start_date', 'event_start_time'),
+                'default_title'   => __('Registration Confirmed', 'wpem-rest-api'),
+                'default_message' => __('Your registration for [event_name] is confirmed.', 'wpem-rest-api'),
+            ),
+            'event_reminder'           => array(
+                'label'           => __('Event Reminder', 'wpem-rest-api'),
+                'description'     => __('Sent once, about 24 hours before the event starts.', 'wpem-rest-api'),
+                'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
+                'screen'          => 'event_detail',
+                'tags'            => array('event_name', 'event_start_date', 'event_start_time', 'event_location'),
+                'default_title'   => __('Event Reminder', 'wpem-rest-api'),
+                'default_message' => __('[event_name] starts on [event_start_date] at [event_start_time].', 'wpem-rest-api'),
+            ),
+            'event_cancelled'          => array(
+                'label'           => __('Event Cancelled', 'wpem-rest-api'),
+                'description'     => __('An event is marked as cancelled.', 'wpem-rest-api'),
+                'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
+                'screen'          => 'event_detail',
+                'tags'            => array('event_name', 'event_start_date', 'event_start_time'),
+                'default_title'   => __('Event Cancelled', 'wpem-rest-api'),
+                'default_message' => __('[event_name] has been cancelled.', 'wpem-rest-api'),
+            ),
+            'event_update'             => array(
+                'label'           => __('Event Updated', 'wpem-rest-api'),
+                'description'     => __('The date, time or location of an event changes.', 'wpem-rest-api'),
+                'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
+                'screen'          => 'event_detail',
+                'tags'            => array('event_name', 'event_start_date', 'event_start_time', 'event_location'),
+                'default_title'   => __('Event Updated', 'wpem-rest-api'),
+                'default_message' => __('[event_name] has been updated. Please check the latest date, time and location.', 'wpem-rest-api'),
+            ),
+            'attendee_checkin_success' => array(
+                'label'           => __('Attendee Check-in Success', 'wpem-rest-api'),
+                'description'     => __('An attendee is checked in at the event.', 'wpem-rest-api'),
+                'recipient'       => __('The checked-in attendee', 'wpem-rest-api'),
+                'screen'          => 'event_detail',
+                'tags'            => array('attendee_name', 'event_name'),
+                'default_title'   => __('Check-in Successful', 'wpem-rest-api'),
+                'default_message' => __('You have been checked in to [event_name].', 'wpem-rest-api'),
+            ),
+        );
+
+        return apply_filters('wpem_rest_push_events', $events);
+    }
+
+    /**
+     * @param string $key
+     * @return array|null
+     */
+    public static function get_event($key)
+    {
+        $events = self::get_events();
+        return isset($events[$key]) ? $events[$key] : null;
+    }
+
+    /**
+     * Screen the app opens for this event (never set by the front end).
+     *
+     * @param string $key
+     * @return string
+     */
+    public static function get_screen($key)
+    {
+        $event = self::get_event($key);
+        return ($event && isset($event['screen']) && '' !== $event['screen']) ? (string) $event['screen'] : self::SCREEN_NONE;
+    }
+
+    /**
+     * Tags allowed for an event (its own tags + [site_name]).
+     *
+     * @param string $key
+     * @return array tag => [ label, sample ]
+     */
+    public static function get_event_tags($key)
+    {
+        $event = self::get_event($key);
+        $defs  = self::get_tag_definitions();
+        $out   = array();
+
+        if (!$event) {
+            return $out;
+        }
+
+        foreach (array_merge((array) $event['tags'], array('site_name')) as $tag) {
+            if (isset($defs[$tag])) {
+                $out[$tag] = $defs[$tag];
+            }
+        }
+        return $out;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Storage                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * @return array All saved templates, only for events that still exist.
+     */
+    public static function get_templates()
+    {
+        $saved = get_option(self::OPTION, array());
+        if (!is_array($saved)) {
+            return array();
+        }
+        return array_intersect_key($saved, self::get_events());
+    }
+
+    /**
+     * @param string $key
+     * @return array|null [ title, message, created, updated ]
+     */
+    public static function get_template($key)
+    {
+        $all = self::get_templates();
+        return isset($all[$key]) ? $all[$key] : null;
+    }
+
+    /**
+     * Create or update a template.
+     *
+     * @param string $key     Notification event key.
+     * @param string $title
+     * @param string $message
+     * @param bool   $create  true = create (fails when it exists), false = update (fails when missing).
+     * @return true|WP_Error
+     */
+    public static function save_template($key, $title, $message, $create)
+    {
+        $key = sanitize_key($key);
+
+        if (!self::get_event($key)) {
+            return new WP_Error('wpem_push_event', __('Please select a valid notification event.', 'wpem-rest-api'));
+        }
+
+        $title   = trim(sanitize_text_field($title));
+        $message = trim(sanitize_textarea_field($message));
+
+        if ('' === $title) {
+            return new WP_Error('wpem_push_title', __('Title is required.', 'wpem-rest-api'));
+        }
+        if ('' === $message) {
+            return new WP_Error('wpem_push_message', __('Notification message is required.', 'wpem-rest-api'));
+        }
+        if (mb_strlen($title) > self::TITLE_MAX) {
+            /* translators: %d: max characters. */
+            return new WP_Error('wpem_push_title', sprintf(__('Title can be at most %d characters.', 'wpem-rest-api'), self::TITLE_MAX));
+        }
+        if (mb_strlen($message) > self::MESSAGE_MAX) {
+            /* translators: %d: max characters. */
+            return new WP_Error('wpem_push_message', sprintf(__('Message can be at most %d characters.', 'wpem-rest-api'), self::MESSAGE_MAX));
+        }
+
+        $all    = self::get_templates();
+        $exists = isset($all[$key]);
+
+        if ($create && $exists) {
+            return new WP_Error('wpem_push_exists', __('A template for this notification event already exists. Edit it instead.', 'wpem-rest-api'));
+        }
+        if (!$create && !$exists) {
+            return new WP_Error('wpem_push_missing', __('This template does not exist.', 'wpem-rest-api'));
+        }
+
+        $now         = time();
+        $all[$key] = array(
+            'title'   => $title,
+            'message' => $message,
+            'created' => $exists ? (int) $all[$key]['created'] : $now,
+            'updated' => $now,
+        );
+
+        update_option(self::OPTION, $all, false);
+        return true;
+    }
+
+    /**
+     * Delete a template. The event goes back to its built-in default text.
+     *
+     * @param string $key
+     * @return bool
+     */
+    public static function delete_template($key)
+    {
+        $all = self::get_templates();
+        if (!isset($all[$key])) {
+            return false;
+        }
+        unset($all[$key]);
+        update_option(self::OPTION, $all, false);
+        return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Rendering                                                           */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Build the final title / message of an event: the saved template when there is one,
+     * else the built-in default. [tags] are replaced with $values.
+     *
+     * @param string $key    Notification event key.
+     * @param array  $values tag => value.
+     * @return array|false [ title, message, screen ] or false for an unknown event.
+     */
+    public static function render($key, $values = array())
+    {
+        $event = self::get_event($key);
+        if (!$event) {
+            return false;
+        }
+
+        $tpl     = self::get_template($key);
+        $title   = $tpl ? $tpl['title'] : $event['default_title'];
+        $message = $tpl ? $tpl['message'] : $event['default_message'];
+
+        if (!isset($values['site_name'])) {
+            $values['site_name'] = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
+        }
+
+        // Only the tags of this event are replaced. Unknown [words] stay untouched.
+        $map = array();
+        foreach (array_keys(self::get_event_tags($key)) as $tag) {
+            $value = isset($values[$tag]) ? (string) $values[$tag] : '';
+            $value = html_entity_decode(wp_strip_all_tags($value), ENT_QUOTES, 'UTF-8');
+            $map['[' . $tag . ']'] = $value;
+        }
+
+        $title   = self::tidy(strtr($title, $map));
+        $message = self::tidy(strtr($message, $map));
+
+        return array(
+            'title'   => $title,
+            'message' => $message,
+            'screen'  => self::get_screen($key),
+        );
+    }
+
+    /**
+     * Remove double spaces left behind by empty tags.
+     */
+    private static function tidy($text)
+    {
+        return trim(preg_replace('/[ \t]{2,}/', ' ', $text));
+    }
+}
