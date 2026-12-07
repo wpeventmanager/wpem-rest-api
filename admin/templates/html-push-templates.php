@@ -71,10 +71,10 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 							</label>
 						</td>
 						<td class="col-actions">
-							<a class="button button-small" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_tab_url(array('view' => 'edit', 'event' => $event_key))); ?>"><?php esc_html_e('Edit', 'wpem-rest-api'); ?></a>
+							<a class="button button-small" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_list_url(array('view' => 'edit', 'event' => $event_key))); ?>"><?php esc_html_e('Edit', 'wpem-rest-api'); ?></a>
 							<?php if ($tpl) :
 								$reset_url = wp_nonce_url(
-									add_query_arg(array('action' => 'wpem_rest_reset_push_template', 'notification_event' => $event_key), $wpem_post_url),
+									add_query_arg(array('action' => 'wpem_rest_reset_push_template', 'notification_event' => $event_key, 'paged' => $paged), $wpem_post_url),
 									WPEM_Rest_Push_Templates_Admin::NONCE_ACTION,
 									WPEM_Rest_Push_Templates_Admin::NONCE_NAME
 								);
@@ -87,6 +87,33 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 			</tbody>
 		</table>
 
+		<?php if ($total_pages > 1) :
+			$wpem_page_links = paginate_links(array(
+				'base'      => WPEM_Rest_Push_Templates_Admin::wpem_tab_url() . '&paged=%#%',
+				'format'    => '',
+				'current'   => $paged,
+				'total'     => $total_pages,
+				'prev_text' => '&lsaquo;',
+				'next_text' => '&rsaquo;',
+				'type'      => 'array',
+			));
+			$wpem_first = ($paged - 1) * $per_page + 1;
+			$wpem_last  = min($paged * $per_page, $total_items);
+			?>
+			<div class="wpem-push-pagination">
+				<span class="wpem-push-pagination-info">
+					<?php echo esc_html(sprintf(/* translators: 1: first item number, 2: last item number, 3: total items. */ __('Showing %1$d–%2$d of %3$d notifications', 'wpem-rest-api'), $wpem_first, $wpem_last, $total_items)); ?>
+				</span>
+				<?php if (!empty($wpem_page_links)) : ?>
+					<ul class="wpem-push-pagination-links">
+						<?php foreach ($wpem_page_links as $wpem_link) : ?>
+							<li><?php echo wp_kses_post($wpem_link); ?></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+			</div>
+		<?php endif; ?>
+
 	<?php else :
 		$tpl     = isset($templates[$key]) ? $templates[$key] : null;
 		$draft   = isset($flash['draft']) && is_array($flash['draft']) ? $flash['draft'] : array();
@@ -98,6 +125,7 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 			<div class="wpem-push-form-main">
 
 				<input type="hidden" name="action" value="wpem_rest_save_push_template" />
+				<input type="hidden" name="paged" value="<?php echo esc_attr(WPEM_Rest_Push_Templates_Admin::wpem_current_page()); ?>" />
 				<?php wp_nonce_field(WPEM_Rest_Push_Templates_Admin::NONCE_ACTION, WPEM_Rest_Push_Templates_Admin::NONCE_NAME); ?>
 
 				<div class="wpem-push-field">
@@ -139,7 +167,7 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 					<button type="submit" class="wpem-backend-theme-button" formmethod="post" formaction="<?php echo esc_url($wpem_post_url); ?>">
 						<?php esc_html_e('Update', 'wpem-rest-api'); ?>
 					</button>
-					<a class="button" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_tab_url()); ?>"><?php esc_html_e('Cancel', 'wpem-rest-api'); ?></a>
+					<a class="button" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_list_url()); ?>"><?php esc_html_e('Cancel', 'wpem-rest-api'); ?></a>
 				</div>
 			</div>
 

@@ -211,3 +211,32 @@
 .wpem-push-preview-title { font-weight: 600; font-size: 14px; color: #1d2327; word-break: break-word; }
 .wpem-push-preview-body { font-size: 13px; color: #3c434a; margin-top: 2px; line-height: 1.4; word-break: break-word; white-space: pre-line; }
 .wpem-push-preview .is-empty { color: #a0a7b0; font-weight: 400; }
+
+/* Pagination */
+.wpem-push-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.wpem-push-pagination-info { color: #50575e; font-size: 13px; }
+.wpem-push-pagination-links { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.wpem-push-pagination-links li { margin: 0; }
+.wpem-push-pagination-links .page-numbers {
+  display: inline-block;
+  min-width: 32px;
+  padding: 5px 10px;
+  box-sizing: border-box;
+  text-align: center;
+  border: 1px solid #c3c4c7;
+  border-radius: 3px;
+  background: #fff;
+  color: #2271b1;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.wpem-push-pagination-links a.page-numbers:hover { background: #f0f6fc; border-color: #2271b1; }
+.wpem-push-pagination-links .page-numbers.current { background: #2271b1; border-color: #2271b1; color: #fff; font-weight: 600; }
+.wpem-push-pagination-links .page-numbers.dots { border-color: transparent; background: transparent; color: #50575e; }

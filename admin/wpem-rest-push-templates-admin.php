@@ -19,6 +19,7 @@ class WPEM_Rest_Push_Templates_Admin
     const NONCE_ACTION = 'wpem_rest_push_template';
     const NONCE_NAME   = 'wpem_push_template_nonce';
     const TOGGLE_NONCE = 'wpem_rest_toggle_push_template';
+    const PER_PAGE     = 10; // Notifications shown per page in the list.
 
     public function __construct()
     {
@@ -40,6 +41,28 @@ class WPEM_Rest_Push_Templates_Admin
             ),
             admin_url('edit.php')
         );
+    }
+
+    /**
+     * Current page number of the list (from the `paged` request arg), at least 1.
+     */
+    public static function wpem_current_page()
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pagination only.
+        $paged = isset($_REQUEST['paged']) ? absint(wp_unslash($_REQUEST['paged'])) : 1;
+        return max(1, $paged);
+    }
+
+    /**
+     * Tab URL that keeps the current list page (used to come back after edit / reset).
+     */
+    public static function wpem_list_url($args = array())
+    {
+        $paged = self::wpem_current_page();
+        if ($paged > 1) {
+            $args['paged'] = $paged;
+        }
+        return self::wpem_tab_url($args);
     }
 
     private static function wpem_flash_key()
@@ -127,7 +150,7 @@ class WPEM_Rest_Push_Templates_Admin
 
         if (is_wp_error($result)) {
             self::wpem_set_flash('error', $result->get_error_message(), array('title' => $title, 'message' => $message));
-            wp_safe_redirect(self::wpem_tab_url(array('view' => 'edit', 'event' => $key)));
+            wp_safe_redirect(self::wpem_list_url(array('view' => 'edit', 'event' => $key)));
             exit;
         }
 
@@ -136,7 +159,7 @@ class WPEM_Rest_Push_Templates_Admin
         } else {
         self::wpem_set_flash('success', __('Notification updated successfully.', 'wpem-rest-api'));
         }
-        wp_safe_redirect(self::wpem_tab_url());
+        wp_safe_redirect(self::wpem_list_url());
         exit;
     }
 
@@ -154,7 +177,7 @@ class WPEM_Rest_Push_Templates_Admin
         } else {
             self::wpem_set_flash('error', __('This notification is already using the default message.', 'wpem-rest-api'));
         }
-        wp_safe_redirect(self::wpem_tab_url());
+        wp_safe_redirect(self::wpem_list_url());
         exit;
     }
 
@@ -204,6 +227,15 @@ class WPEM_Rest_Push_Templates_Admin
         }
         if (!in_array($view, array('list', 'edit'), true)) {
             $view = 'list';
+        }
+
+        // Pagination of the list view.
+        $per_page    = self::PER_PAGE;
+        $total_items = count($events);
+        $total_pages = max(1, (int) ceil($total_items / $per_page));
+        $paged       = min(self::wpem_current_page(), $total_pages);
+        if ('list' === $view) {
+            $events = array_slice($events, ($paged - 1) * $per_page, $per_page, true);
         }
 
         include __DIR__ . '/templates/html-push-templates.php';
