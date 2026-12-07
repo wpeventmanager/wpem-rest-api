@@ -105,7 +105,7 @@ class WPEM_REST_Notification_Store
      * Notifications of one user, newest first.
      *
      * @param int   $user_id
-     * @param array $args page, per_page, unread_only
+     * @param array $args page, per_page
      * @return array [ items (rows), total, unread ]
      */
     public static function get_for_user($user_id, $args = array())
@@ -113,13 +113,13 @@ class WPEM_REST_Notification_Store
         global $wpdb;
         self::maybe_install();
 
-        $args     = wp_parse_args($args, array('page' => 1, 'per_page' => 20, 'unread_only' => false));
+        $args     = wp_parse_args($args, array('page' => 1, 'per_page' => 20));
         $page     = max(1, (int) $args['page']);
         $per_page = min(100, max(1, (int) $args['per_page']));
         $offset   = ($page - 1) * $per_page;
         $table    = self::table();
         $user_id  = (int) $user_id;
-        $where    = $args['unread_only'] ? 'user_id = %d AND is_read = 0' : 'user_id = %d';
+        $where    = 'user_id = %d';
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $total  = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$where}", $user_id));
@@ -211,6 +211,20 @@ class WPEM_REST_Notification_Store
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery
         return (bool) $wpdb->delete(self::table(), array('id' => (int) $id, 'user_id' => (int) $user_id), array('%d', '%d'));
+    }
+
+    /**
+     * Delete every notification of a user.
+     *
+     * @return int Rows deleted.
+     */
+    public static function delete_all($user_id)
+    {
+        global $wpdb;
+        self::maybe_install();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+        $deleted = $wpdb->delete(self::table(), array('user_id' => (int) $user_id), array('%d'));
+        return false === $deleted ? 0 : (int) $deleted;
     }
 
     /**

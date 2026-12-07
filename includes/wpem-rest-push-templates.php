@@ -24,6 +24,12 @@ class WPEM_REST_Push_Templates
     const OPTION = 'wpem_rest_push_templates';
 
     /**
+     * Option that holds the event keys switched OFF by the admin: [ event_key, ... ].
+     * Every event is active by default, so a new event is on without any setup.
+     */
+    const DISABLED_OPTION = 'wpem_rest_push_disabled_events';
+
+    /**
      * Screen value for "information only" notifications (nothing opens on tap).
      */
     const SCREEN_NONE = 'null';
@@ -231,15 +237,16 @@ class WPEM_REST_Push_Templates
     }
 
     /**
-     * Create or update a template.
+     * Save (edit) the title / message of an event. The first save creates the custom template,
+     * later saves update it. When the title and message are the same as the built-in default, no
+     * custom template is stored (and an existing one is removed), so the event stays "default".
      *
      * @param string $key     Notification event key.
      * @param string $title
      * @param string $message
-     * @param bool   $create  true = create (fails when it exists), false = update (fails when missing).
-     * @return true|WP_Error
+     * @return true|string|WP_Error true = saved, 'default' = same as default (nothing stored), WP_Error on failure.
      */
-    public static function save_template($key, $title, $message, $create)
+    public static function save_template($key, $title, $message)
     {
         $key = sanitize_key($key);
 
@@ -265,15 +272,15 @@ class WPEM_REST_Push_Templates
             return new WP_Error('wpem_push_message', sprintf(__('Message can be at most %d characters.', 'wpem-rest-api'), self::MESSAGE_MAX));
         }
 
+        // Nothing changed compared to the default text: do not store a custom template.
+        $event = self::get_event($key);
+        if (self::same_text($title, $event['default_title']) && self::same_text($message, $event['default_message'])) {
+            self::reset_template($key);
+            return 'default';
+        }
+
         $all    = self::get_templates();
         $exists = isset($all[$key]);
-
-        if ($create && $exists) {
-            return new WP_Error('wpem_push_exists', __('A template for this notification event already exists. Edit it instead.', 'wpem-rest-api'));
-        }
-        if (!$create && !$exists) {
-            return new WP_Error('wpem_push_missing', __('This template does not exist.', 'wpem-rest-api'));
-        }
 
         $now         = time();
         $all[$key] = array(
@@ -288,12 +295,12 @@ class WPEM_REST_Push_Templates
     }
 
     /**
-     * Delete a template. The event goes back to its built-in default text.
+     * Reset an event to its built-in default text (removes the custom template).
      *
      * @param string $key
      * @return bool
      */
-    public static function delete_template($key)
+    public static function reset_template($key)
     {
         $all = self::get_templates();
         if (!isset($all[$key])) {
@@ -301,6 +308,56 @@ class WPEM_REST_Push_Templates
         }
         unset($all[$key]);
         update_option(self::OPTION, $all, false);
+        return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Activation (on / off per event)                                     */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * @return array Event keys that are switched off.
+     */
+    public static function get_disabled_events()
+    {
+        $disabled = get_option(self::DISABLED_OPTION, array());
+        return is_array($disabled) ? array_values(array_intersect($disabled, array_keys(self::get_events()))) : array();
+    }
+
+    /**
+     * Is this notification event active? Inactive events are not saved in the app notification
+     * list and no push is sent for them.
+     *
+     * @param string $key
+     * @return bool
+     */
+    public static function is_enabled($key)
+    {
+        return !in_array($key, self::get_disabled_events(), true);
+    }
+
+    /**
+     * Switch a notification event on / off.
+     *
+     * @param string $key
+     * @param bool   $enabled
+     * @return bool false for an unknown event.
+     */
+    public static function set_enabled($key, $enabled)
+    {
+        $key = sanitize_key($key);
+        if (!self::get_event($key)) {
+            return false;
+        }
+
+        $disabled = self::get_disabled_events();
+        if ($enabled) {
+            $disabled = array_diff($disabled, array($key));
+        } elseif (!in_array($key, $disabled, true)) {
+            $disabled[] = $key;
+        }
+
+        update_option(self::DISABLED_OPTION, array_values($disabled), false);
         return true;
     }
 
@@ -347,6 +404,17 @@ class WPEM_REST_Push_Templates
             'message' => $message,
             'screen'  => self::get_screen($key),
         );
+    }
+
+    /**
+     * Compare two texts ignoring line-ending and surrounding whitespace differences.
+     */
+    private static function same_text($a, $b)
+    {
+        $norm = function ($text) {
+            return trim(str_replace("\r\n", "\n", (string) $text));
+        };
+        return $norm($a) === $norm($b);
     }
 
     /**

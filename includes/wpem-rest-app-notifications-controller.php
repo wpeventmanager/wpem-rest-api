@@ -4,11 +4,12 @@
  *
  * Every endpoint needs the bearer token and only ever touches the notifications of the logged-in user.
  *
- *   GET    /wp-json/wpem/app-notifications                 list (newest first)
- *            ?page=1&per_page=20&unread=1
+ *   GET    /wp-json/wpem/app-notifications                 list (newest first), every item has "mark_as_read"
+ *            ?page=1&per_page=20
  *   POST   /wp-json/wpem/app-notifications/{id}            edit: { "mark_as_read": true|false }   (PUT / PATCH also work)
  *   POST   /wp-json/wpem/app-notifications/mark-all-read   mark every notification as read
  *   DELETE /wp-json/wpem/app-notifications/{id}            delete one notification
+ *   DELETE /wp-json/wpem/app-notifications/delete-all      delete every notification of the logged-in user
  *
  * @since 1.4.8
  */
@@ -49,7 +50,6 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
                 'args'                => array(
                     'page'     => array('type' => 'integer', 'default' => 1, 'minimum' => 1, 'sanitize_callback' => 'absint'),
                     'per_page' => array('type' => 'integer', 'default' => 20, 'minimum' => 1, 'maximum' => 100, 'sanitize_callback' => 'absint'),
-                    'unread'   => array('type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'),
                 ),
             ),
         ));
@@ -58,6 +58,14 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
             array(
                 'methods'             => WP_REST_Server::CREATABLE,
                 'callback'            => array($this, 'wpem_mark_all_read'),
+                'permission_callback' => array($this, 'wpem_permission_check'),
+            ),
+        ));
+
+        register_rest_route($this->namespace, '/' . $this->rest_base . '/delete-all', array(
+            array(
+                'methods'             => WP_REST_Server::DELETABLE,
+                'callback'            => array($this, 'wpem_delete_all'),
                 'permission_callback' => array($this, 'wpem_permission_check'),
             ),
         ));
@@ -117,7 +125,6 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
         $result = WPEM_REST_Notification_Store::get_for_user($user_id, array(
             'page'        => $page,
             'per_page'    => $per_page > 0 ? $per_page : 20,
-            'unread_only' => (bool) rest_sanitize_boolean($request->get_param('unread')),
         ));
 
         $per_page    = $per_page > 0 ? min(100, $per_page) : 20;
@@ -199,6 +206,22 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
         $response_data['data'] = array(
             'id'           => $id,
             'unread_count' => WPEM_REST_Notification_Store::unread_count($user_id),
+        );
+        return wp_send_json($response_data);
+    }
+
+    /**
+     * DELETE /app-notifications/delete-all
+     */
+    public function wpem_delete_all($request)
+    {
+        $user_id = (int) wpem_rest_get_current_user_id();
+        $deleted = WPEM_REST_Notification_Store::delete_all($user_id);
+
+        $response_data         = self::wpem_prepare_error_for_response(200);
+        $response_data['data'] = array(
+            'deleted'      => $deleted,
+            'unread_count' => 0,
         );
         return wp_send_json($response_data);
     }

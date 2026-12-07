@@ -224,6 +224,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     /**
      * Send a notification EVENT to a user.
      *
+     * 0. does nothing when the event is switched off in the admin,
      * 1. builds title + message from the admin template of the event (or the built-in default),
      * 2. saves it in the user's notification history,
      * 3. queues the push. The "screen" is decided here from the event key, never by the caller.
@@ -238,6 +239,12 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     {
         try {
             $user_id = (int) $user_id;
+
+            // Event switched off in the admin: no history row, no push.
+            if (!WPEM_REST_Push_Templates::is_enabled($event_key)) {
+                return 0;
+            }
+
             $content = WPEM_REST_Push_Templates::render($event_key, $tags);
             if (!$user_id || !$content) {
                 return 0;

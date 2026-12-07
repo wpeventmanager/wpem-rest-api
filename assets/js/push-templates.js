@@ -8,12 +8,39 @@
     var $title = $('#wpem-push-title');
     var $msg = $('#wpem-push-message');
 
-    // Delete buttons ask for confirmation.
-    $(document).on('click', '.wpem-push-delete', function (e) {
+    // Reset buttons ask for confirmation.
+    $(document).on('click', '.wpem-push-confirm', function (e) {
         var text = $(this).data('confirm');
         if (text && !window.confirm(text)) {
             e.preventDefault();
         }
+    });
+
+    // Activation toggle: saved straight away, no page reload.
+    $(document).on('change', '.wpem-push-toggle', function () {
+        var $box = $(this);
+        var enabled = $box.is(':checked');
+        var $row = $box.closest('tr');
+
+        $box.prop('disabled', true);
+        $.post(cfg.ajaxUrl, {
+            action: 'wpem_rest_toggle_push_template',
+            nonce: cfg.nonce,
+            notification_event: $box.data('event'),
+            enabled: enabled ? 1 : 0
+        }).done(function (res) {
+            if (res && res.success) {
+                $row.toggleClass('is-inactive', !enabled);
+            } else {
+                $box.prop('checked', !enabled);
+                window.alert((cfg.i18n && cfg.i18n.toggleFailed) || 'Could not update the notification status.');
+            }
+        }).fail(function () {
+            $box.prop('checked', !enabled);
+            window.alert((cfg.i18n && cfg.i18n.toggleFailed) || 'Could not update the notification status.');
+        }).always(function () {
+            $box.prop('disabled', false);
+        });
     });
 
     if (!$title.length || !$msg.length) {
