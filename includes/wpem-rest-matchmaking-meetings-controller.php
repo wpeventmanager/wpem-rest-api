@@ -680,9 +680,11 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         } elseif ($has_app_access && !empty($event_ids)) {
             // Selected events / events created by the user.
             if ($event_id && !in_array($event_id, $event_ids, true)) {
-                $response_data = self::wpem_prepare_error_for_response(403);
-                $response_data['message'] = __('You do not have access to this event.', 'wpem-rest-api');
-                return wp_send_json($response_data);
+                return wp_send_json([
+                    'code'    => 400,
+                    'status'  => 'Error',
+                    'message' => __('You do not have access to this event.', 'wpem-rest-api'),
+                ]);
             }
             $conditions[] = 'event_id IN (' . implode(',', array_fill(0, count($event_ids), '%d')) . ')';
             $params       = array_merge($params, $event_ids);
