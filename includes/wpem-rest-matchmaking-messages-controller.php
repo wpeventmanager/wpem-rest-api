@@ -523,6 +523,12 @@ class WPEM_REST_Matchmaking_Messages_Controller extends WPEM_REST_CRUD_Controlle
             $parent_id = $insert_id;
         }
 
+        /**
+         * Push notification hook (handled in wpem-rest-app-push-notifications-controller.php).
+         * The handler is fully guarded, so it can never break sending a message.
+         */
+        do_action('wpem_rest_message_sent', $insert_id, $user_id, $partner_id, $parent_id);
+
         // --- Email Helper ---
         $send_message_email = function ($to, $subject, $from_name, $text_message, $image_url) {
             $headers = ['Content-Type: text/html; charset=UTF-8'];

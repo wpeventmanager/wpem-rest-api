@@ -57,6 +57,12 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     public function __construct()
     {
         add_action('wpem_rest_meeting_created', array(__CLASS__, 'wpem_on_meeting_created'), 10, 5);
+        add_action('wpem_rest_meeting_participant_status_changed', array(__CLASS__, 'wpem_on_meeting_participant_status'), 10, 5);
+        add_action('wpem_rest_meeting_updated', array(__CLASS__, 'wpem_on_meeting_updated'), 10, 3);
+        add_action('wpem_rest_meeting_cancelled', array(__CLASS__, 'wpem_on_meeting_cancelled'), 10, 2);
+        add_action('wpem_rest_message_sent', array(__CLASS__, 'wpem_on_message_sent'), 10, 4);
+        add_action('wpem_rest_matchmaking_profile_approval_changed', array(__CLASS__, 'wpem_on_profile_approval'), 10, 4);
+        add_action('rest_api_init', array($this, 'wpem_register_routes'), 10);
     }
 
     /**
@@ -425,6 +431,322 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         } catch (\Throwable $e) {
             unset($e);
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Message / profile approval / offline sync events                    */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * POST /wp-json/wpem/app-sync-completed   (bearer token required)
+     * Body (optional): { "synced_count": 12 }
+     *
+     * The app calls this ONCE after it has finished uploading everything it saved while offline
+     * (check-ins ...). The logged-in user gets the "Offline data successfully synced" notification.
+     */
+    public function wpem_register_routes()
+    {
+        register_rest_route(
+            $this->namespace,
+            '/app-sync-completed',
+            array(
+                array(
+                    'methods'             => WP_REST_Server::CREATABLE,
+                    'callback'            => array($this, 'wpem_sync_completed'),
+                    'permission_callback' => array($this, 'wpem_permission_check'),
+                    'args'                => array(),
+                ),
+            )
+        );
+    }
+
+    public function wpem_sync_completed($request)
+    {
+        $user_id = (int) wpem_rest_get_current_user_id();
+        if (!$user_id) {
+            return self::wpem_prepare_error_for_response(403);
+        }
+
+        $count = absint($request->get_param('synced_count'));
+
+        self::wpem_dispatch(
+            'offline_sync_completed',
+            $user_id,
+            array('synced_count' => $count ? (string) $count : ''),
+            $count ? array('synced_count' => $count) : array()
+        );
+
+        return self::wpem_prepare_error_for_response(200);
+    }
+
+    /**
+     * new_message -> the receiver. The text of the message is NOT put in the push (private content).
+     *
+     * @param int $message_id
+     * @param int $sender_id
+     * @param int $receiver_id
+     * @param int $conversation_id Parent id of the conversation.
+     */
+    public static function wpem_on_message_sent($message_id, $sender_id, $receiver_id, $conversation_id)
+    {
+        try {
+            $sender_id   = (int) $sender_id;
+            $receiver_id = (int) $receiver_id;
+            if (!$receiver_id || $receiver_id === $sender_id) {
+                return;
+            }
+
+            self::wpem_dispatch(
+                'new_message',
+                $receiver_id,
+                array('sender_name' => self::wpem_user_name($sender_id)),
+                array(
+                    'message_id'      => (int) $message_id,
+                    'sender_id'       => $sender_id,
+                    'conversation_id' => (int) $conversation_id,
+                )
+            );
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /**
+     * matchmaking_profile_approved / matchmaking_profile_disapproved -> the user whose profile it is.
+     *
+     * @param int   $user_id
+     * @param mixed $old_status Previous value ('' when never set).
+     * @param mixed $new_status 1 approved, 0 disapproved.
+     * @param int   $registration_id
+     */
+    public static function wpem_on_profile_approval($user_id, $old_status, $new_status, $registration_id)
+    {
+        try {
+            $user_id = (int) $user_id;
+            if (!$user_id) {
+                return;
+            }
+            $new = (int) $new_status;
+
+            // Same decision sent again: nothing new for the user ('' = never decided before).
+            if ('' !== $old_status && null !== $old_status && (int) $old_status === $new) {
+                return;
+            }
+
+            self::wpem_dispatch(
+                $new ? 'matchmaking_profile_approved' : 'matchmaking_profile_disapproved',
+                $user_id,
+                array(),
+                array('registration_id' => (int) $registration_id)
+            );
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Meeting events                                                      */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * meeting_accepted / meeting_rejected -> the host of the meeting.
+     *
+     * @param int   $meeting_id
+     * @param int   $participant_id User who answered.
+     * @param int   $old_status     -1 pending, 0 rejected, 1 accepted.
+     * @param int   $new_status
+     * @param array $row            Meeting row (before the change).
+     */
+    public static function wpem_on_meeting_participant_status($meeting_id, $participant_id, $old_status, $new_status, $row)
+    {
+        try {
+            if (!is_array($row) || !in_array((int) $new_status, array(0, 1), true)) {
+                return;
+            }
+            $host_id = (int) $row['user_id'];
+            if (!$host_id || $host_id === (int) $participant_id) {
+                return;
+            }
+
+            self::wpem_dispatch(
+                1 === (int) $new_status ? 'meeting_accepted' : 'meeting_rejected',
+                $host_id,
+                array_merge(
+                    self::wpem_meeting_tags($row, $host_id),
+                    array('participant_name' => self::wpem_user_name($participant_id))
+                ),
+                self::wpem_meeting_data($meeting_id, $row)
+            );
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /**
+     * Host edited a meeting:
+     *  - cancelled through the update endpoint (meeting_status = -1) -> meeting_cancelled,
+     *  - date / time changed                                         -> meeting_rescheduled (old participants),
+     *  - participants added                                          -> meeting_request / meeting_scheduled (new ones).
+     *
+     * @param int   $meeting_id
+     * @param array $old Row before the update.
+     * @param array $new Row after the update.
+     */
+    public static function wpem_on_meeting_updated($meeting_id, $old, $new)
+    {
+        try {
+            if (!is_array($old) || !is_array($new)) {
+                return;
+            }
+
+            // Cancelled with this request.
+            if (-1 === (int) $new['meeting_status']) {
+                if (-1 !== (int) $old['meeting_status']) {
+                    self::wpem_on_meeting_cancelled($meeting_id, $old);
+                }
+                return;
+            }
+
+            $old_map = self::wpem_participant_map($old);
+            $new_map = self::wpem_participant_map($new);
+            $added   = array_diff_key($new_map, $old_map);
+
+            $time_changed = (
+                gmdate('Y-m-d', strtotime($old['meeting_date'])) !== gmdate('Y-m-d', strtotime($new['meeting_date']))
+                || gmdate('H:i', strtotime($old['meeting_start_time'])) !== gmdate('H:i', strtotime($new['meeting_start_time']))
+                || gmdate('H:i', strtotime($old['meeting_end_time'])) !== gmdate('H:i', strtotime($new['meeting_end_time']))
+            );
+
+            if ($time_changed) {
+                foreach ($new_map as $pid => $status) {
+                    // Newly added people get the normal request below; people who rejected are out of the meeting.
+                    if (isset($added[$pid]) || 0 === (int) $status) {
+                        continue;
+                    }
+                    self::wpem_dispatch('meeting_rescheduled', (int) $pid, self::wpem_meeting_tags($new, (int) $pid), self::wpem_meeting_data($meeting_id, $new));
+                }
+            }
+
+            if (!empty($added)) {
+                self::wpem_on_meeting_created($meeting_id, (int) $new['user_id'], array_keys($added), $added, (int) $new['event_id']);
+            }
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /**
+     * meeting_cancelled -> every participant who did not reject (cancel and delete both come here).
+     *
+     * @param int   $meeting_id
+     * @param array $row Meeting row as it was before the cancel / delete.
+     */
+    public static function wpem_on_meeting_cancelled($meeting_id, $row)
+    {
+        try {
+            // Already cancelled earlier: the participants were told then.
+            if (!is_array($row) || -1 === (int) $row['meeting_status']) {
+                return;
+            }
+
+            foreach (self::wpem_participant_map($row) as $pid => $status) {
+                if (0 === (int) $status) {
+                    continue;
+                }
+                self::wpem_dispatch('meeting_cancelled', (int) $pid, self::wpem_meeting_tags($row, (int) $pid), self::wpem_meeting_data($meeting_id, $row));
+            }
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /**
+     * meeting_reminder -> the participants who accepted. Called by the 5-minute cron.
+     *
+     * @param array $row Meeting row.
+     * @return int Number of participants notified.
+     */
+    public static function wpem_send_meeting_reminder($row)
+    {
+        $count = 0;
+        foreach (self::wpem_participant_map($row) as $pid => $status) {
+            if (1 !== (int) $status) {
+                continue;
+            }
+            if (self::wpem_dispatch('meeting_reminder', (int) $pid, self::wpem_meeting_tags($row, (int) $pid), self::wpem_meeting_data((int) $row['id'], $row))) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * Start of a meeting as a timestamp (meetings are stored in the site timezone).
+     *
+     * @return int 0 when the row has no valid date / time.
+     */
+    public static function wpem_meeting_timestamp($row)
+    {
+        try {
+            $date = gmdate('Y-m-d', strtotime($row['meeting_date']));
+            $time = gmdate('H:i:s', strtotime($row['meeting_start_time']));
+            $dt   = new DateTime($date . ' ' . $time, wp_timezone());
+            return (int) $dt->getTimestamp();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * [user_id => status] of a meeting row (-1 pending, 0 rejected, 1 accepted).
+     */
+    public static function wpem_participant_map($row)
+    {
+        $map = isset($row['participant_ids']) ? maybe_unserialize($row['participant_ids']) : array();
+        return is_array($map) ? $map : array();
+    }
+
+    private static function wpem_meeting_data($meeting_id, $row)
+    {
+        return array(
+            'meeting_id' => (int) $meeting_id,
+            'event_id'   => (int) $row['event_id'],
+        );
+    }
+
+    /**
+     * Tags of a meeting. Date and time are shown in the timezone of the person who gets the notification.
+     */
+    private static function wpem_meeting_tags($row, $recipient_id)
+    {
+        $tags = array_merge(
+            WPEM_REST_Push_Events::event_tags((int) $row['event_id']),
+            array('meeting_host_name' => self::wpem_user_name((int) $row['user_id']))
+        );
+
+        $ts = self::wpem_meeting_timestamp($row);
+        if ($ts) {
+            $tz = wp_timezone();
+            if ('custom' === get_user_meta($recipient_id, '_timezone_settings', true)) {
+                $custom = get_user_meta($recipient_id, '_custom_timezone', true);
+                if ($custom && in_array($custom, timezone_identifiers_list(), true)) {
+                    $tz = new DateTimeZone($custom);
+                }
+            }
+            $tags['meeting_date'] = wp_date(get_option('date_format'), $ts, $tz);
+            $tags['meeting_time'] = wp_date(get_option('time_format'), $ts, $tz);
+        }
+        return $tags;
+    }
+
+    private static function wpem_user_name($user_id)
+    {
+        $user = get_userdata((int) $user_id);
+        $name = '';
+        if ($user) {
+            $name = !empty($user->display_name) ? $user->display_name : trim(get_user_meta($user_id, 'first_name', true) . ' ' . get_user_meta($user_id, 'last_name', true));
+        }
+        return '' !== $name ? $name : __('Someone', 'wpem-rest-api');
     }
 }
 

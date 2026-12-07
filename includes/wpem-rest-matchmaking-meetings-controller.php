@@ -1249,6 +1249,7 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         if ( ! $row ) {
             return self::wpem_prepare_error_for_response( 404 );
         }
+        $old_row = $row; // kept for the push notification hook below.
 
         // ----------------------------------------------------------------
         // 1. Collect incoming values (fall back to existing row values).
@@ -1524,6 +1525,14 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$this->table} WHERE id = %d", $meeting_id ), ARRAY_A );
 
+        /**
+         * Push notification hook (handled in wpem-rest-app-push-notifications-controller.php):
+         * date / time changed, participants added or meeting cancelled. Fully guarded by the handler.
+         */
+        if ( $row ) {
+            do_action( 'wpem_rest_meeting_updated', $meeting_id, $old_row, $row );
+        }
+
         $response_data         = self::wpem_prepare_error_for_response( 200 );
         $response_data['data'] = $this->wpem_format_meeting_row( $row );
         // $response_data['data']['user_status'] = wpem_get_user_login_status( wpem_rest_get_current_user_id() );
@@ -1564,6 +1573,7 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         }
 
         // Update the status
+        $old_participant_status     = (int) $participant_data[$user_id];
         $participant_data[$user_id] = $status;
 
         // Compute overall meeting status: accepted if any participant accepted
@@ -1622,6 +1632,14 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
 
         if ($updated === false) {
             return self::wpem_prepare_error_for_response(500);
+        }
+
+        /**
+         * Push notification hook (handled in wpem-rest-app-push-notifications-controller.php):
+         * a participant accepted (1) or rejected (0) the meeting request. $row is the meeting before the change.
+         */
+        if ($old_participant_status !== (int) $status) {
+            do_action('wpem_rest_meeting_participant_status_changed', $meeting_id, $user_id, $old_participant_status, (int) $status, $row);
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$this->table} WHERE id = %d", $meeting_id), ARRAY_A);
@@ -1685,6 +1703,9 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
         // Release the assigned table so it can be booked by another meeting
         $this->wpem_release_meeting_table($meeting_id);
 
+        // Push notification hook (participants). $row is the meeting as it was before the cancel.
+        do_action('wpem_rest_meeting_cancelled', $meeting_id, $row);
+
         // Fetch meeting
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, 	WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         $fresh_row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$this->table} WHERE id = %d", $meeting_id), ARRAY_A);
@@ -1733,6 +1754,9 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
 
         // Release the assigned table so it can be booked by another meeting
         $this->wpem_release_meeting_table($meeting_id);
+
+        // Push notification hook (participants). $row is the deleted meeting.
+        do_action('wpem_rest_meeting_cancelled', $meeting_id, $row);
 
         $response_data = self::wpem_prepare_error_for_response(200);
         $response_data['data'] = array('id' => $meeting_id);

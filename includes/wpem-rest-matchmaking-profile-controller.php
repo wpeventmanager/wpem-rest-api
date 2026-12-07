@@ -1607,7 +1607,14 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
 
         // Update custom matchmaking table
         if (!empty($user_id)) {
+            $old_profile_status = get_user_meta($user_id, '_approve_profile_status', true);
             update_user_meta($user_id, '_approve_profile_status', $profile_status);
+
+            /**
+             * Push notification hook (handled in wpem-rest-app-push-notifications-controller.php):
+             * the profile was approved (1) or disapproved (0) by the organizer / admin.
+             */
+            do_action('wpem_rest_matchmaking_profile_approval_changed', (int) $user_id, $old_profile_status, $profile_status, (int) $registration_id);
         }
         // Find all registrations with same user_id OR same email
         $args = [

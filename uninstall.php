@@ -22,6 +22,7 @@ $wpem_options = array(
 	'wpem_rest_api_app_name',
 	'wpem_rest_push_templates',
 	'wpem_rest_push_disabled_events',
+	'wpem_rest_push_meeting_reminded',
 	'wpem_rest_push_db_version'
 );
 
