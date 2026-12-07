@@ -358,12 +358,16 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
 
         // Host info
         $host = get_userdata($host_id);
-        $host_name = ($host && !empty($host->display_name)) ? $host->display_name : '';
-        if (empty($host_name)) {
-            $fn = get_user_meta($host_id, 'first_name', true);
-            $ln = get_user_meta($host_id, 'last_name', true);
-            $host_name = trim($fn . ' ' . $ln);
+        $host_first_name = get_user_meta($host_id, '_attendee_name', true);
+        $host_last_name  = get_user_meta($host_id, '_attendee_last_name', true);
+        if (trim($host_first_name) !== '' && trim($host_last_name) !== '') {
+            $host_name = trim($host_first_name . ' ' . $host_last_name);
+        } elseif(trim($host->first_name) !== '' && trim($host->last_name) !== '') {
+            $host_name = trim($host->first_name . ' ' . $host->last_name);
+        } else {
+            $host_name = $host->display_name;
         }
+
         $host_profile = function_exists('get_wpem_user_profile_photo') ? get_wpem_user_profile_photo($host_id) : '';
         if (empty($host_profile) && defined('EVENT_MANAGER_REGISTRATIONS_PLUGIN_URL')) {
             $host_profile = EVENT_MANAGER_REGISTRATIONS_PLUGIN_URL . '/assets/images/user-profile-photo.png';
