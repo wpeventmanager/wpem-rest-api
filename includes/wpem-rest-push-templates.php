@@ -123,7 +123,7 @@ class WPEM_REST_Push_Templates
         $none = self::SCREEN_NONE;
 
         $events = array(
-            'meeting_request'          => array(
+            'meeting_request' => array(
                 'label'           => __('Meeting Request', 'wpem-rest-api'),
                 'description'     => __('A meeting request is sent and the participant still has to accept it.', 'wpem-rest-api'),
                 'recipient'       => __('Each meeting participant', 'wpem-rest-api'),
@@ -132,7 +132,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('New Meeting Request', 'wpem-rest-api'),
                 'default_message' => __('[meeting_host_name] sent you a meeting request.', 'wpem-rest-api'),
             ),
-            'meeting_scheduled'        => array(
+            'meeting_scheduled' => array(
                 'label'           => __('Meeting Scheduled', 'wpem-rest-api'),
                 'description'     => __('A meeting is created and already accepted by the participant (auto-scheduled).', 'wpem-rest-api'),
                 'recipient'       => __('Each meeting participant', 'wpem-rest-api'),
@@ -141,7 +141,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Scheduled', 'wpem-rest-api'),
                 'default_message' => __('[meeting_host_name] scheduled a meeting with you.', 'wpem-rest-api'),
             ),
-            'meeting_accepted'         => array(
+            'meeting_accepted' => array(
                 'label'           => __('Meeting Accepted', 'wpem-rest-api'),
                 'description'     => __('A participant accepts a meeting request.', 'wpem-rest-api'),
                 'recipient'       => __('The meeting host', 'wpem-rest-api'),
@@ -150,7 +150,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Accepted', 'wpem-rest-api'),
                 'default_message' => __('[participant_name] accepted your meeting request.', 'wpem-rest-api'),
             ),
-            'meeting_rejected'         => array(
+            'meeting_rejected' => array(
                 'label'           => __('Meeting Request Rejected', 'wpem-rest-api'),
                 'description'     => __('A participant rejects a meeting request.', 'wpem-rest-api'),
                 'recipient'       => __('The meeting host', 'wpem-rest-api'),
@@ -159,7 +159,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Request Rejected', 'wpem-rest-api'),
                 'default_message' => __('[participant_name] rejected your meeting request.', 'wpem-rest-api'),
             ),
-            'meeting_rescheduled'      => array(
+            'meeting_rescheduled' => array(
                 'label'           => __('Meeting Rescheduled', 'wpem-rest-api'),
                 'description'     => __('The host changes the date or time of a meeting. People newly added while editing get the normal Meeting Request / Meeting Scheduled notification.', 'wpem-rest-api'),
                 'recipient'       => __('Every participant of the meeting (except those who rejected it)', 'wpem-rest-api'),
@@ -168,7 +168,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Rescheduled', 'wpem-rest-api'),
                 'default_message' => __('[meeting_host_name] rescheduled the meeting to [meeting_date] at [meeting_time].', 'wpem-rest-api'),
             ),
-            'meeting_cancelled'        => array(
+            'meeting_cancelled' => array(
                 'label'           => __('Meeting Cancelled', 'wpem-rest-api'),
                 'description'     => __('The host cancels or deletes a meeting.', 'wpem-rest-api'),
                 'recipient'       => __('Every participant of the meeting (except those who rejected it)', 'wpem-rest-api'),
@@ -177,7 +177,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Cancelled', 'wpem-rest-api'),
                 'default_message' => __('[meeting_host_name] cancelled the meeting planned for [meeting_date] at [meeting_time].', 'wpem-rest-api'),
             ),
-            'meeting_reminder'         => array(
+            'meeting_reminder' => array(
                 'label'           => __('Meeting Reminder', 'wpem-rest-api'),
                 'description'     => __('15 minutes before a meeting starts (checked every 5 minutes).', 'wpem-rest-api'),
                 'recipient'       => __('Participants who accepted the meeting', 'wpem-rest-api'),
@@ -186,7 +186,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Meeting Reminder', 'wpem-rest-api'),
                 'default_message' => __('Your meeting with [meeting_host_name] starts in 15 minutes ([meeting_time]).', 'wpem-rest-api'),
             ),
-            'new_registration'         => array(
+            'new_registration' => array(
                 'label'           => __('New Registration', 'wpem-rest-api'),
                 'description'     => __('Someone registers for an event.', 'wpem-rest-api'),
                 'recipient'       => __('The event author only', 'wpem-rest-api'),
@@ -195,7 +195,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('New Registration', 'wpem-rest-api'),
                 'default_message' => __('[attendee_name] registered for [event_name].', 'wpem-rest-api'),
             ),
-            'registration_confirm'     => array(
+            'registration_confirm' => array(
                 'label'           => __('Registration Confirmed', 'wpem-rest-api'),
                 'description'     => __('A registration status changes to confirmed.', 'wpem-rest-api'),
                 'recipient'       => __('The attendee (registration author)', 'wpem-rest-api'),
@@ -204,7 +204,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Registration Confirmed', 'wpem-rest-api'),
                 'default_message' => __('Your registration for [event_name] is confirmed.', 'wpem-rest-api'),
             ),
-            'event_reminder'           => array(
+            'event_reminder' => array(
                 'label'           => __('Event Reminder', 'wpem-rest-api'),
                 'description'     => __('Sent once, about 24 hours before the event starts.', 'wpem-rest-api'),
                 'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
@@ -213,7 +213,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Event Reminder', 'wpem-rest-api'),
                 'default_message' => __('[event_name] starts on [event_start_date] at [event_start_time].', 'wpem-rest-api'),
             ),
-            'event_cancelled'          => array(
+            'event_cancelled' => array(
                 'label'           => __('Event Cancelled', 'wpem-rest-api'),
                 'description'     => __('An event is marked as cancelled.', 'wpem-rest-api'),
                 'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
@@ -222,7 +222,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Event Cancelled', 'wpem-rest-api'),
                 'default_message' => __('[event_name] has been cancelled.', 'wpem-rest-api'),
             ),
-            'event_update'             => array(
+            'event_update' => array(
                 'label'           => __('Event Updated', 'wpem-rest-api'),
                 'description'     => __('The date, time or location of an event changes.', 'wpem-rest-api'),
                 'recipient'       => __('All attendees of the event', 'wpem-rest-api'),
@@ -240,7 +240,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Check-in Successful', 'wpem-rest-api'),
                 'default_message' => __('You have been checked in to [event_name].', 'wpem-rest-api'),
             ),
-            'new_message'              => array(
+            'new_message' => array(
                 'label'           => __('New Message', 'wpem-rest-api'),
                 'description'     => __('A user sends a message to another user. The message text is never put in the notification.', 'wpem-rest-api'),
                 'recipient'       => __('The receiver of the message', 'wpem-rest-api'),
@@ -249,7 +249,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('New Message', 'wpem-rest-api'),
                 'default_message' => __('[sender_name] sent you a message.', 'wpem-rest-api'),
             ),
-            'matchmaking_profile_approved'    => array(
+            'matchmaking_profile_approved' => array(
                 'label'           => __('Matchmaking Profile Approved', 'wpem-rest-api'),
                 'description'     => __('The organizer / admin approves a matchmaking profile.', 'wpem-rest-api'),
                 'recipient'       => __('The user whose profile was approved', 'wpem-rest-api'),
@@ -267,7 +267,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Profile Disapproved', 'wpem-rest-api'),
                 'default_message' => __('Your matchmaking profile has been disapproved.', 'wpem-rest-api'),
             ),
-            'offline_sync_completed'   => array(
+            'offline_sync_completed' => array(
                 'label'           => __('Offline Sync Completed', 'wpem-rest-api'),
                 'description'     => __('The app finished uploading the data it saved while offline (it calls POST /wpem/app-sync-completed).', 'wpem-rest-api'),
                 'recipient'       => __('The user who was offline (admin / organizer)', 'wpem-rest-api'),
@@ -276,7 +276,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Sync Completed', 'wpem-rest-api'),
                 'default_message' => __('Offline data successfully synced to server.', 'wpem-rest-api'),
             ),
-            'ticket_purchase'          => array(
+            'ticket_purchase' => array(
                 'label'           => __('Ticket Purchase', 'wpem-rest-api'),
                 'description'     => __('Someone buys ticket(s) of an event (order). One notification per order. Free registrations without an order use New Registration.', 'wpem-rest-api'),
                 'recipient'       => __('The event author (organizer)', 'wpem-rest-api'),
@@ -285,7 +285,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('New Ticket Purchase', 'wpem-rest-api'),
                 'default_message' => __('[attendee_name] purchased [ticket_quantity] ticket(s) for [event_name].', 'wpem-rest-api'),
             ),
-            'ticket_order_cancelled'   => array(
+            'ticket_order_cancelled' => array(
                 'label'           => __('Ticket Order Cancelled', 'wpem-rest-api'),
                 'description'     => __('A ticket order is cancelled (WooCommerce order status "Cancelled", e.g. by the admin). One notification per user and event. Not sent when the buyer cancels his own order.', 'wpem-rest-api'),
                 'recipient'       => __('The user who bought the tickets', 'wpem-rest-api'),
@@ -294,7 +294,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Order Cancelled', 'wpem-rest-api'),
                 'default_message' => __('Your order #[order_id] for [event_name] has been cancelled.', 'wpem-rest-api'),
             ),
-            'guest_added'              => array(
+            'guest_added' => array(
                 'label'           => __('Guest Added', 'wpem-rest-api'),
                 'description'     => __('A guest is added to a guest group of an event (by an admin or the organizer).', 'wpem-rest-api'),
                 'recipient'       => __('The guest', 'wpem-rest-api'),
@@ -303,7 +303,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('You are on the guest list', 'wpem-rest-api'),
                 'default_message' => __('You have been added as a guest in the group "[group_name]" of [event_name].', 'wpem-rest-api'),
             ),
-            'guest_checkin_success'    => array(
+            'guest_checkin_success' => array(
                 'label'           => __('Guest Check-in Success', 'wpem-rest-api'),
                 'description'     => __('A guest is checked in at the event.', 'wpem-rest-api'),
                 'recipient'       => __('The checked-in guest', 'wpem-rest-api'),
@@ -312,7 +312,7 @@ class WPEM_REST_Push_Templates
                 'default_title'   => __('Check-in Successful', 'wpem-rest-api'),
                 'default_message' => __('You have been checked in to [event_name].', 'wpem-rest-api'),
             ),
-            'guest_checkin_organizer'  => array(
+            'guest_checkin_organizer' => array(
                 'label'           => __('Guest Checked In (Organizer)', 'wpem-rest-api'),
                 'description'     => __('A guest of one of the organizer\'s events is checked in.', 'wpem-rest-api'),
                 'recipient'       => __('The event author (organizer)', 'wpem-rest-api'),
@@ -346,6 +346,59 @@ class WPEM_REST_Push_Templates
     {
         $event = self::get_event($key);
         return ($event && isset($event['screen']) && '' !== $event['screen']) ? (string) $event['screen'] : self::SCREEN_NONE;
+    }
+
+    /**
+     * Icon identification per event: event key => value.
+     * Set the value of every event here (kept apart from get_events()).
+     * Returned by the notification list API (and sent in the push payload).
+     *
+     * @return array
+     */
+    public static function get_icon_map()
+    {
+        return apply_filters('wpem_rest_push_icon_identifications', array(
+            'meeting_request'                 => 'meeting',
+            'meeting_scheduled'               => 'meeting',
+            'meeting_accepted'                => 'meeting',
+            'meeting_rejected'                => 'meeting',
+            'meeting_rescheduled'             => 'meeting',
+            'meeting_cancelled'               => 'meeting',
+            'meeting_reminder'                => 'meeting',
+
+            'new_registration'                => 'registration',
+            'registration_confirm'            => 'registration',
+
+            'event_reminder'                  => 'event',
+            'event_cancelled'                 => 'event',
+            'event_update'                    => 'event',
+
+            'attendee_checkin_success'        => 'checkin',
+            'guest_checkin_success'           => 'checkin',
+            'guest_checkin_organizer'         => 'checkin',
+
+            'new_message'                     => 'message',
+
+            'matchmaking_profile_approved'    => 'matchmaking',
+            'matchmaking_profile_disapproved' => 'matchmaking',
+
+            'offline_sync_completed'          => 'sync',
+
+            'ticket_purchase'                 => 'ticket',
+            'ticket_order_cancelled'          => 'ticket',
+
+            'guest_added'                     => 'guest',
+        ));
+    }
+
+    /**
+     * @param string $key Event key.
+     * @return string Icon identification, '' when the event has none.
+     */
+    public static function get_icon_identification($key)
+    {
+        $map = self::get_icon_map();
+        return isset($map[$key]) ? (string) $map[$key] : '';
     }
 
     /**
@@ -565,6 +618,7 @@ class WPEM_REST_Push_Templates
             'title'   => $title,
             'message' => $message,
             'screen'  => self::get_screen($key),
+            'icon_identification' => self::get_icon_identification($key),
         );
     }
 

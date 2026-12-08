@@ -238,15 +238,16 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
         $ts   = strtotime($row['created_at'] . ' UTC');
 
         return array(
-            'id'           => (int) $row['id'],
-            'event'        => $row['event_key'],
-            'title'        => $row['title'],
-            'message'      => $row['message'],
-            'screen'       => $row['screen'],
-            'data'         => is_array($data) ? (object) $data : (object) array(),
-            'mark_as_read' => (bool) (int) $row['is_read'],
-            'created_at'   => $ts ? gmdate('c', $ts) : '',
-            'timestamp'    => $ts ? (int) $ts : 0,
+            'id'                  => (int) $row['id'],
+            'event'               => $row['event_key'],
+            'title'               => $row['title'],
+            'message'             => $row['message'],
+            'screen'              => $row['screen'],
+            'data'                => is_array($data) ? (object) $data : (object) array(),
+            'icon_identification' => WPEM_REST_Push_Templates::get_icon_identification($row['event_key']),
+            'mark_as_read'        => (bool) (int) $row['is_read'],
+            'created_at'          => $ts ? gmdate('c', $ts) : '',
+            'timestamp'           => $ts ? (int) $ts : 0,
         );
     }
 }

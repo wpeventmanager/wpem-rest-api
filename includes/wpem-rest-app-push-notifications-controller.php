@@ -262,6 +262,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                 array(
                     'type'   => $event_key,
                     'screen' => $content['screen'],
+                    'icon_identification' => $content['icon_identification'],
                 ),
                 $data
             );
