@@ -243,12 +243,89 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
             'title'               => $row['title'],
             'message'             => $row['message'],
             'screen'              => $row['screen'],
-            'data'                => is_array($data) ? (object) $data : (object) array(),
             'icon_identification' => WPEM_REST_Push_Templates::get_icon_identification($row['event_key']),
+            'data'                => is_array($data) ? (object) $data : (object) array(),
             'mark_as_read'        => (bool) (int) $row['is_read'],
-            'created_at'          => $ts ? gmdate('c', $ts) : '',
-            'timestamp'           => $ts ? (int) $ts : 0,
+            'created_at'       => $ts ? $this->wpem_format_created_at((int) $ts) : '',
         );
+    }
+
+    /**
+     * Display text of the notification time:
+     *  - today          -> time only, in the "event_manager_timepicker_format" (12 / 24 hours),
+     *  - yesterday      -> "Yesterday",
+     *  - anything older -> date only, in the "event_manager_view_date_format".
+     * Days are counted in the timezone of the logged-in user (custom timezone, else the site timezone).
+     *
+     * @param int $ts Unix timestamp.
+     * @return string
+     */
+    private function wpem_format_created_at($ts)
+    {
+        $tz = $this->wpem_get_user_timezone((int) wpem_rest_get_current_user_id());
+
+        $day       = wp_date('Y-m-d', $ts, $tz);
+        $today     = wp_date('Y-m-d', time(), $tz);
+        $yesterday = (new DateTime('now', $tz))->modify('-1 day')->format('Y-m-d');
+
+        if ($day === $today) {
+            return wp_date($this->wpem_get_time_format(), $ts, $tz);
+        }
+        if ($day === $yesterday) {
+            return __('Yesterday', 'wpem-rest-api');
+        }
+        return wp_date($this->wpem_get_date_format(), $ts, $tz);
+    }
+
+    /**
+     * Custom timezone of the user (when chosen in the matchmaking settings), else the site timezone.
+     *
+     * @param int $user_id
+     * @return DateTimeZone
+     */
+    private function wpem_get_user_timezone($user_id)
+    {
+        $tz = wp_timezone();
+        if ($user_id && 'custom' === get_user_meta($user_id, '_timezone_settings', true)) {
+            $custom = get_user_meta($user_id, '_custom_timezone', true);
+            if ($custom && in_array($custom, timezone_identifiers_list(), true)) {
+                $tz = new DateTimeZone($custom);
+            }
+        }
+        return $tz;
+    }
+
+    /**
+     * PHP time format from the option "event_manager_timepicker_format" (12 Hours / 24 Hours).
+     *
+     * @return string
+     */
+    private function wpem_get_time_format()
+    {
+        $value = trim((string) get_option('event_manager_timepicker_format', ''));
+
+        if ('24' === $value || (false !== strpos($value, 'H') && false === strpos($value, 'h'))) {
+            return 'H:i';
+        }
+        // A real PHP time format was saved (for example "h:i A"): use it as it is.
+        if ('' !== $value && '12' !== $value && false !== strpos($value, 'i')) {
+            return $value;
+        }
+        return 'h:i A';
+    }
+
+    /**
+     * PHP date format from the option "event_manager_view_date_format".
+     *
+     * @return string
+     */
+    private function wpem_get_date_format()
+    {
+        $format = trim((string) get_option('event_manager_view_date_format', ''));
+        if ('' === $format && class_exists('WP_Event_Manager_Date_Time')) {
+            $format = (string) WP_Event_Manager_Date_Time::get_event_manager_view_date_format();
+        }
+        return '' !== $format ? $format : (string) get_option('date_format');
     }
 }
 

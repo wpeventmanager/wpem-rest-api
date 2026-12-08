@@ -95,7 +95,9 @@ class WPEM_REST_Matchmaking_Settings_Controller extends WPEM_REST_CRUD_Controlle
             'datepicker_date_format' => $this->wpem_get_datepicker_format_data(),
             'date_format' => $date_format,
             'general_date_format' => get_option('date_format'),
-            'general_time_format' => get_option('time_format')
+            'general_time_format' => get_option('time_format'),
+            // Unread notifications of the logged-in user (same count as "unread_count" of /app-notifications).
+            'unread_notifications' => class_exists('WPEM_REST_Notification_Store') ? (int) WPEM_REST_Notification_Store::unread_count((int) wpem_rest_get_current_user_id()) : 0,
         ];
 
         $response_data = self::wpem_prepare_error_for_response(200);
