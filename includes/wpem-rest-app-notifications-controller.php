@@ -202,12 +202,7 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
             return self::wpem_prepare_error_for_response(500);
         }
 
-        $response_data         = self::wpem_prepare_error_for_response(200);
-        $response_data['data'] = array(
-            'id'           => $id,
-            'unread_count' => WPEM_REST_Notification_Store::unread_count($user_id),
-        );
-        return wp_send_json($response_data);
+        return self::wpem_prepare_error_for_response(200);
     }
 
     /**
@@ -218,12 +213,7 @@ class WPEM_REST_App_Notifications_Controller extends WPEM_REST_CRUD_Controller
         $user_id = (int) wpem_rest_get_current_user_id();
         $deleted = WPEM_REST_Notification_Store::delete_all($user_id);
 
-        $response_data         = self::wpem_prepare_error_for_response(200);
-        $response_data['data'] = array(
-            'deleted'      => $deleted,
-            'unread_count' => 0,
-        );
-        return wp_send_json($response_data);
+        return self::wpem_prepare_error_for_response(200);
     }
 
     /**
