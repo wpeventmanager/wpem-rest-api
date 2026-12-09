@@ -369,6 +369,11 @@ if (!function_exists('wpem_response_default_status')) {
                 'status'  => 'Matchmaking Profile Disabled',
                 'message' => __("User's matchmaking profile is disabled.", 'wpem-rest-api')
             ),
+            array(
+                'code'    => 510,
+                'status'  => 'Matchmaking Profile Disabled',
+                'message' => __("Your profile is disabled. Please contact the site admin.", 'wpem-rest-api')
+            ),
         ));
         return $error_info;
     }

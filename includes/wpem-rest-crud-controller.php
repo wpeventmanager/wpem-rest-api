@@ -802,7 +802,7 @@ abstract class WPEM_REST_CRUD_Controller extends WPEM_REST_Posts_Controller
 
         // 2) Matchmaking profile disabled by the user.
         if ( empty( $user_meta ) || 1 != $user_meta ) {
-            return self::wpem_prepare_error_for_response( 509 );
+            return self::wpem_prepare_error_for_response( 510 );
         }
         
         return false;
