@@ -61,6 +61,9 @@ class WPEM_REST_Push_Events
         add_action('wp_after_insert_post', array(__CLASS__, 'on_post_saved'), 20, 4);
         add_action('transition_post_status', array(__CLASS__, 'on_status_transition'), 10, 3);
 
+        // A guest was added from ANY place (REST API, event dashboard, wp-admin): wpem-guests fires this action.
+        add_action('new_event_guest_list', array(__CLASS__, 'on_guest_created'), 20, 2);
+
         add_action('update_post_meta', array(__CLASS__, 'before_meta_updated'), 10, 4);
         add_action('added_post_meta', array(__CLASS__, 'on_meta_changed'), 10, 4);
         add_action('updated_post_meta', array(__CLASS__, 'on_meta_changed'), 10, 4);
@@ -215,10 +218,36 @@ class WPEM_REST_Push_Events
     }
 
     /**
+     * wpem-guests fired `new_event_guest_list` (REST API, event dashboard or wp-admin).
+     * The notification itself is sent once on shutdown, after all guest meta is saved.
+     *
+     * @param int $guest_id
+     * @param int $event_id
+     */
+    public static function on_guest_created($guest_id, $event_id = 0)
+    {
+        $guest_id = (int) $guest_id;
+        if ($guest_id) {
+            self::$pending_new_guests[$guest_id] = true;
+            self::queue_shutdown();
+        }
+    }
+
+    /**
      * A registration became confirmed.
      */
     public static function on_status_transition($new_status, $old_status, $post)
     {
+        // A guest that becomes published (e.g. a draft guest published from wp-admin).
+        // notify_guest_added() sends only once per guest, so this can never double-notify.
+        if ($post && 'event_guests' === $post->post_type) {
+            if ('publish' === $new_status && 'publish' !== $old_status) {
+                self::$pending_new_guests[(int) $post->ID] = true;
+                self::queue_shutdown();
+            }
+            return;
+        }
+
         if (!$post || 'event_registration' !== $post->post_type) {
             return;
         }
@@ -588,10 +617,17 @@ class WPEM_REST_Push_Events
             return null;
         }
 
+        // Guests created from wp-admin may only have the un-prefixed meta keys.
         $email = (string) get_post_meta($guest_id, '_guest_email', true);
+        if ('' === $email) {
+            $email = (string) get_post_meta($guest_id, 'guest_email', true);
+        }
         $user  = is_email($email) ? get_user_by('email', $email) : false;
 
         $name = trim((string) get_post_meta($guest_id, '_guest_name', true));
+        if ('' === $name) {
+            $name = trim((string) get_post_meta($guest_id, 'guest_name', true));
+        }
         if ('' === $name) {
             $name = $guest->post_title;
         }
