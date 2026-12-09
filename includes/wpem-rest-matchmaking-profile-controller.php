@@ -137,6 +137,10 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
                         'required' => false,
                         'type' => 'integer',
                     ),
+                    'app_notifications' => array(
+                        'required' => false,
+                        'type' => 'boolean',
+                    ),
                     'meeting_request_mode' => array(
                         'required' => false,
                         'type' => 'string',
@@ -1396,6 +1400,7 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
         $settings = array(
             'is_user_matchmaking_profile_enabled' => (int) get_user_meta($user_id, '_matchmaking_profile', true),
             'message_notification' => (int) get_user_meta($user_id, '_message_notification', true),
+            'app_notifications' => wpem_is_app_notifications_enabled($user_id),
             'event_participation' => $user_event_participation,
             'meeting_request_mode' => get_user_meta($user_id, '_wpem_meeting_request_mode', true) ?: 'approval',
             'timezone_settings' => $timezone_settings,
@@ -1438,7 +1443,7 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
         $user = get_user_by('id', $user_id);
 
         // Validate that at least one valid parameter is provided. 
-        $valid_params = array( 'is_user_matchmaking_profile_enabled', 'message_notification', 'meeting_request_mode', 'timezone_settings', 'event_participation', );
+        $valid_params = array( 'is_user_matchmaking_profile_enabled', 'message_notification', 'app_notifications', 'meeting_request_mode', 'timezone_settings', 'event_participation', );
         $params = $request->get_params();
         foreach ($params as $param => $value) {
             // custom_timezone is allowed only when timezone_settings is custom.
@@ -1512,6 +1517,9 @@ class WPEM_REST_Matchmaking_Profile_Controller extends WPEM_REST_CRUD_Controller
                 );
             }
             update_user_meta($user_id, '_message_notification', (int) $message_notification);
+        }
+        if (!is_null($request->get_param('app_notifications'))) {
+            update_user_meta($user_id, 'app_notifications', rest_sanitize_boolean($request->get_param('app_notifications')) ? 'true' : 'false');
         }
         if (!is_null($request->get_param('meeting_request_mode'))) {
             update_user_meta($user_id, '_wpem_meeting_request_mode', sanitize_text_field($request->get_param('meeting_request_mode')));

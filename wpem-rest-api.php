@@ -91,6 +91,9 @@ class WPEM_Rest_API
         register_deactivation_hook(__FILE__, array('WPEM_REST_Push_Events', 'unschedule_cron'));
         // Notification history table (cheap option check, creates / upgrades the table once).
         add_action('init', array('WPEM_REST_Notification_Store', 'maybe_install'), 5);
+        // app_notifications: ON by default for old users (one time) and new users.
+        add_action('init', array($this, 'wpem_set_default_app_notifications'), 6);
+        add_action('user_register', array($this, 'wpem_set_new_user_app_notifications'));
 
         // Add actions
         add_action('init', array($this, 'wpem_load_plugin_textdomain'), 12);
@@ -206,6 +209,34 @@ class WPEM_Rest_API
             update_option('wpem_rest_api_app_name', 'WP Event Manager');
         }
         ;
+    }
+
+    /**
+     * One time: set user meta "app_notifications" = "true" for all existing users that don't have it.
+     */
+    public function wpem_set_default_app_notifications()
+    {
+        if (get_option('wpem_rest_app_notifications_default_set')) {
+            return;
+        }
+
+        global $wpdb;
+        $wpdb->query(
+            "INSERT INTO {$wpdb->usermeta} (user_id, meta_key, meta_value)
+             SELECT u.ID, 'app_notifications', 'true'
+             FROM {$wpdb->users} u
+             LEFT JOIN {$wpdb->usermeta} um ON um.user_id = u.ID AND um.meta_key = 'app_notifications'
+             WHERE um.umeta_id IS NULL"
+        );
+        update_option('wpem_rest_app_notifications_default_set', 1, false);
+    }
+
+    /**
+     * New user: app notifications ON by default.
+     */
+    public function wpem_set_new_user_app_notifications($user_id)
+    {
+        update_user_meta($user_id, 'app_notifications', 'true');
     }
 
     /**

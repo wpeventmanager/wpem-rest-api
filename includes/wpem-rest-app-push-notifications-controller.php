@@ -246,6 +246,11 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         try {
             $user_id = (int) $user_id;
 
+            // User turned off app notifications: no history row, no push.
+            if (function_exists('wpem_is_app_notifications_enabled') && !wpem_is_app_notifications_enabled($user_id)) {
+                return 0;
+            }
+
             // Event switched off in the admin: no history row, no push.
             if (!WPEM_REST_Push_Templates::is_enabled($event_key)) {
                 return 0;
