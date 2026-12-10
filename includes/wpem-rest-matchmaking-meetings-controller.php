@@ -825,12 +825,28 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
     public function wpem_get_item($request)
     {
         global $wpdb;
-        $user_id = wpem_rest_get_current_user_id();
+        $user_id = (int) wpem_rest_get_current_user_id();
         $meeting_id = (int) $request['id'];
-        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$this->table} WHERE id = %d AND user_id = %d", $meeting_id, $user_id), ARRAY_A); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$this->table} WHERE id = %d", $meeting_id), ARRAY_A); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         if (!$row) {
             return self::wpem_prepare_error_for_response(404);
         }
+
+        // Only the host or an invited participant may view the meeting.
+        $participant_map = maybe_unserialize($row['participant_ids']);
+        if (!is_array($participant_map)) {
+            $participant_map = array();
+        }
+        $is_host        = ((int) $row['user_id'] === $user_id);
+        $is_participant = array_key_exists($user_id, $participant_map);
+        if (!$is_host && !$is_participant) {
+            return wp_send_json([
+                'code' => 404,
+                'status' => 'Error',
+                'message' => __("It is not your meeting.", 'wpem-rest-api')
+            ]);
+        }
+
         $response_data = self::wpem_prepare_error_for_response(200);
         $response_data['data'] = $this->wpem_format_meeting_row($row);
         // $response_data['data']['user_status'] = wpem_get_user_login_status(wpem_rest_get_current_user_id());
