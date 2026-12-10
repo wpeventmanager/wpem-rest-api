@@ -221,6 +221,7 @@ class WPEM_Rest_API
         }
 
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->query(
             "INSERT INTO {$wpdb->usermeta} (user_id, meta_key, meta_value)
              SELECT u.ID, 'app_notifications', 'true'

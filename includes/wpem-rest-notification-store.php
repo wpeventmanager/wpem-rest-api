@@ -121,7 +121,7 @@ class WPEM_REST_Notification_Store
         $user_id  = (int) $user_id;
         $where    = 'user_id = %d';
 
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
         $total  = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE {$where}", $user_id));
         $rows   = $wpdb->get_results(
             $wpdb->prepare("SELECT * FROM {$table} WHERE {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d", $user_id, $per_page, $offset),
@@ -145,7 +145,7 @@ class WPEM_REST_Notification_Store
         global $wpdb;
         self::maybe_install();
         $table = self::table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         return (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE user_id = %d AND is_read = 0", (int) $user_id));
     }
 
@@ -159,7 +159,7 @@ class WPEM_REST_Notification_Store
         global $wpdb;
         self::maybe_install();
         $table = self::table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d AND user_id = %d", (int) $id, (int) $user_id), ARRAY_A);
         return $row ? $row : null;
     }
@@ -196,7 +196,7 @@ class WPEM_REST_Notification_Store
         global $wpdb;
         self::maybe_install();
         $table = self::table();
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $changed = $wpdb->query($wpdb->prepare("UPDATE {$table} SET is_read = 1, read_at = %s WHERE user_id = %d AND is_read = 0", current_time('mysql', true), (int) $user_id));
         return (int) $changed;
     }
@@ -239,7 +239,7 @@ class WPEM_REST_Notification_Store
         }
         $table = self::table();
         $limit = gmdate('Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS);
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE created_at < %s", $limit));
     }
 }

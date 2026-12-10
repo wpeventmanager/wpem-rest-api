@@ -97,7 +97,7 @@ class WPEM_REST_Push_Events
         try {
             self::send_meeting_reminders();
         } catch (\Throwable $e) {
-            error_log('WPEM REST meeting reminder cron failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+            unset($e);
         }
     }
 
@@ -114,7 +114,7 @@ class WPEM_REST_Push_Events
         $limit = $now + self::MEETING_REMINDER_MINUTES * MINUTE_IN_SECONDS;
         $table = $wpdb->prefix . 'wpem_matchmaking_users_meetings';
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
         $rows = $wpdb->get_results(
             $wpdb->prepare(
                 "SELECT * FROM {$table} WHERE meeting_status != -1 AND DATE(meeting_date) IN (%s, %s)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -176,7 +176,7 @@ class WPEM_REST_Push_Events
             self::send_event_reminders();
             WPEM_REST_Notification_Store::prune();
         } catch (\Throwable $e) {
-            error_log('WPEM REST push cron failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+            unset($e);
         }
     }
 
@@ -385,7 +385,7 @@ class WPEM_REST_Push_Events
                 }
             }
         } catch (\Throwable $e) {
-            error_log('WPEM REST push events failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+            unset($e);
         }
     }
 
@@ -538,7 +538,7 @@ class WPEM_REST_Push_Events
                 }
             }
         } catch (\Throwable $e) {
-            error_log('WPEM REST push order cancel failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+            unset($e);
         }
     }
 

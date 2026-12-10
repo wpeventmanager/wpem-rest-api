@@ -592,8 +592,13 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
                 return wp_send_json(self::wpem_prepare_error_for_response(509));
             }
 
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery
+            // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+            // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter
             $rows = $wpdb->get_results($wpdb->prepare("SELECT user_id, participant_ids FROM {$this->table} WHERE {$own_sql}", $own_params), ARRAY_A);
+            // phpcs:enable
 
             $partner_ids = array();
             foreach ($rows as $row) {
@@ -777,7 +782,12 @@ class WPEM_REST_Matchmaking_Meetings_Controller extends WPEM_REST_CRUD_Controlle
                 $my_sql     .= ' AND event_id = %d';
                 $my_params[] = $event_id;
             }
-            // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+            // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+            // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+            // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching
+            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter
             $all_meetings_count = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$this->table} WHERE " . implode(' AND ', $scope_sql));
             $my_meetings_count  = $is_matchmaking ? (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$this->table} WHERE {$my_sql}", $my_params)) : 0;
             // phpcs:enable

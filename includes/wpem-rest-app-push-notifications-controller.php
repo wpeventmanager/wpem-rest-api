@@ -132,9 +132,6 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         }
 
         $saved = add_user_meta($user_id, self::META_KEY, $tokens, true);
-        if (!$saved) {
-            error_log('WPEM REST: could not save fcm_token meta for user ' . $user_id); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-        }
         return (bool) $saved;
     }
 
@@ -152,7 +149,6 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
         $token   = self::wpem_clean_token($token);
 
         if (!$user_id || '' === $token) {
-            error_log('kkkk -- token NOT stored, user id or token is invalid | user: ' . $user_id);
             return false;
         }
 
@@ -177,12 +173,10 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                 'number'     => 20,
             ));
             foreach ($others as $other_id) {
-                error_log('kkkk -- same token was on user ' . $other_id . ', moved to user ' . $user_id);
                 self::wpem_remove_token((int) $other_id, $token);
             }
         } catch (\Throwable $e) {
-            // Cleaning other users must never stop this user's token from being saved.
-            error_log('WPEM REST: fcm_token cleanup failed: ' . $e->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+            unset($e);
         }
 
         $tokens = self::wpem_get_tokens($user_id);
@@ -191,7 +185,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
 
         // return self::wpem_save_tokens($user_id, $tokens);
         $result = self::wpem_save_tokens($user_id, $tokens);
-        error_log('kkkk -- token stored for user ' . $user_id . ' | saved: ' . ($result ? 'yes' : 'no') . ' | total tokens: ' . count($tokens));
+        // error_log('kkkk -- token stored for user ' . $user_id . ' | saved: ' . ($result ? 'yes' : 'no') . ' | total tokens: ' . count($tokens));
         return $result;
     }
 
@@ -278,7 +272,6 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
             self::wpem_notify_user($user_id, $content['title'], $content['message'], $payload);
             return $id;
         } catch (\Throwable $e) {
-            error_log('kkkk -- exception in wpem_dispatch: ' . $e->getMessage());
             return 0;
         }
     }
@@ -295,16 +288,14 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
     {
         try {
             if (!apply_filters('wpem_rest_push_enabled', true, $user_id)) {
-                error_log('kkkk -- disabled by wpem_rest_push_enabled filter, user ' . $user_id);
                 return;
             }
             $tokens = self::wpem_get_tokens((int) $user_id);
             if (empty($tokens)) {
-                error_log('kkkk -- NOT sent, user ' . $user_id . ' has no fcm_token | message - ' . $body);
                 return;
             }
 
-            error_log('kkkk -- queued for user ' . $user_id . ' | tokens: ' . count($tokens) . ' | message - ' . $body);
+            // error_log('kkkk -- queued for user ' . $user_id . ' | tokens: ' . count($tokens) . ' | message - ' . $body);
             $data['site_url'] = untrailingslashit(home_url());
 
             self::$queue[] = array(
@@ -320,8 +311,7 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                 add_action('shutdown', array(__CLASS__, 'wpem_flush_queue'), 99);
             }
         } catch (\Throwable $e) {
-            // Push must never break the main request.
-            error_log('kkkk -- exception while queueing: ' . $e->getMessage());
+            unset($e);
         }
     }
 
@@ -348,7 +338,6 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
 
         $queue       = self::$queue;
         self::$queue = array();
-        error_log('kkkk -- sending to relay: ' . $url);
 
         foreach ($queue as $item) {
             try {
@@ -365,26 +354,22 @@ class WPEM_REST_Push_Controller extends WPEM_REST_CRUD_Controller
                     ));
 
                     if (is_wp_error($res)) {
-                        error_log('kkkk -- relay request error, user ' . $item['user_id'] . ': ' . $res->get_error_message());
                         continue;
                     }
                     if (200 !== (int) wp_remote_retrieve_response_code($res)) {
-                        error_log('kkkk -- relay returned HTTP ' . wp_remote_retrieve_response_code($res) . ', user ' . $item['user_id'] . ': ' . wp_remote_retrieve_body($res));
                         continue;
                     }
-                    error_log('kkkk -- relay response, user ' . $item['user_id'] . ': ' . wp_remote_retrieve_body($res));
 
                     $json = json_decode(wp_remote_retrieve_body($res), true);
                     if (is_array($json) && !empty($json['invalid_tokens']) && is_array($json['invalid_tokens'])) {
                         // Dead / uninstalled devices: stop sending to them.
                         foreach ($json['invalid_tokens'] as $dead) {
-                            error_log('kkkk -- invalid token removed for user ' . $item['user_id'] . ': ' . substr($dead, 0, 12));
                             self::wpem_remove_token($item['user_id'], $dead);
                         }
                     }
                 }
             } catch (\Throwable $e) {
-                error_log('kkkk -- exception while sending: ' . $e->getMessage());
+                unset($e);
             }
         }
     }

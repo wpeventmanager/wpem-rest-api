@@ -172,17 +172,8 @@ class WPEM_REST_Forgot_Password_Controller extends WPEM_REST_CRUD_Controller
 			);
 		}
 
-		// Older core versions read the login from $_POST.
-		$previous = isset($_POST['user_login']) ? $_POST['user_login'] : null;
-		$_POST['user_login'] = $user->user_login;
-
+		// Since WP 5.7 retrieve_password() accepts the login directly; no $_POST needed.
 		$result = retrieve_password($user->user_login);
-
-		if (null === $previous) {
-			unset($_POST['user_login']);
-		} else {
-			$_POST['user_login'] = $previous;
-		}
 
 		return is_wp_error($result) ? $result : true;
 	}
