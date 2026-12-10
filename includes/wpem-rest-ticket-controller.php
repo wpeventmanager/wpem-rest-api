@@ -111,9 +111,6 @@ class WPEM_REST_Ticket_Controller extends WPEM_REST_CRUD_Controller
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, 	WordPress.DB.DirectDatabaseQuery.NoCaching
                 $registration_ids = $wpdb->get_col($wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %d", '_order_id', $order_id));
 
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-                $order_date = $wpdb->get_var($wpdb->prepare( "SELECT DATE(post_date) FROM {$wpdb->posts} WHERE ID = %d", $order_id));
-
                 $date_format = WP_Event_Manager_Date_Time::get_event_manager_view_date_format();
                 $time_format = WP_Event_Manager_Date_Time::get_timepicker_format();
                 $date_time_separator = get_option( 'event_manager_date_time_format_separator', '@' );
@@ -293,6 +290,7 @@ class WPEM_REST_Ticket_Controller extends WPEM_REST_CRUD_Controller
                         $date_format = (string) get_option('date_format');
                         $time_format = (string) get_option('time_format');
                         $local_date_format = trim($date_format . ' ' . $time_format);
+                        $order_date = get_post_modified_time($local_date_format, false, $order_id, true);
 
                         $ticket_data[] = array(
                             'registration_id' => absint( $registration_id ),
@@ -304,7 +302,7 @@ class WPEM_REST_Ticket_Controller extends WPEM_REST_CRUD_Controller
                             'last_name'       => $last_name,
                             'email'           => $email,
                             'user_photo'      => $user_photo,
-                            'order_date'      => wp_date( $local_date_format, strtotime( $order_date ) ),
+                            'order_date'      => $order_date,
                             'order_amount'    => html_entity_decode(wp_strip_all_tags(wc_price($order_amount)), ENT_QUOTES, 'UTF-8'),
                             'payment_method'  => $payment_method,
                             'payment_status'  => $payment_status,
