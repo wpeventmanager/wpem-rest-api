@@ -33,7 +33,7 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 				<tr>
 					<th class="col-event"><?php esc_html_e('Notification Event', 'wpem-rest-api'); ?></th>
 					<th class="col-content"><?php esc_html_e('Title & Message', 'wpem-rest-api'); ?></th>
-					<th class="col-screen"><?php esc_html_e('Opens Screen', 'wpem-rest-api'); ?></th>
+					<!-- <th class="col-screen"><?php // esc_html_e('Opens Screen', 'wpem-rest-api'); ?></th> -->
 					<th class="col-toggle"><?php esc_html_e('Activation', 'wpem-rest-api'); ?></th>
 					<th class="col-actions"><?php esc_html_e('Actions', 'wpem-rest-api'); ?></th>
 				</tr>
@@ -49,20 +49,20 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 					<tr class="<?php echo $tpl ? 'is-custom' : 'is-default'; ?><?php echo $active ? '' : ' is-inactive'; ?>">
 						<td class="col-event">
 							<strong><?php echo esc_html($event['label']); ?></strong>
-							<code class="wpem-push-key"><?php echo esc_html($event_key); ?></code>
+							<!-- <code class="wpem-push-key"><?php // echo esc_html($event_key); ?></code> -->
 							<span class="wpem-push-muted"><?php echo esc_html($event['recipient']); ?></span>
 						</td>
 						<td class="col-content">
 							<div class="wpem-push-row-title"><?php echo esc_html($title); ?></div>
 							<div class="wpem-push-row-message"><?php echo wp_kses_post(WPEM_Rest_Push_Templates_Admin::wpem_highlight_tags($message)); ?></div>
 						</td>
-						<td class="col-screen">
-							<?php if (WPEM_REST_Push_Templates::SCREEN_NONE === $screen) : ?>
-								<span class="wpem-push-pill wpem-push-pill-muted"><?php esc_html_e('Info only', 'wpem-rest-api'); ?></span>
-							<?php else : ?>
-								<span class="wpem-push-pill wpem-push-pill-screen"><?php echo esc_html($screen); ?></span>
-							<?php endif; ?>
-						</td>
+						<!-- <td class="col-screen">
+							<?php // if (WPEM_REST_Push_Templates::SCREEN_NONE === $screen) : ?>
+								<span class="wpem-push-pill wpem-push-pill-muted"><?php // esc_html_e('Info only', 'wpem-rest-api'); ?></span>
+							<?php // else : ?>
+								<span class="wpem-push-pill wpem-push-pill-screen"><?php // echo esc_html($screen); ?></span>
+							<?php // endif; ?>
+						</td> -->
 						<td class="col-toggle">
 							<label class="wpem-push-switch" title="<?php esc_attr_e('Send this notification to the app', 'wpem-rest-api'); ?>">
 								<input type="checkbox" class="wpem-push-toggle" data-event="<?php echo esc_attr($event_key); ?>" <?php checked($active); ?> />
@@ -71,7 +71,7 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 							</label>
 						</td>
 						<td class="col-actions">
-							<a class="button button-small" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_list_url(array('view' => 'edit', 'event' => $event_key))); ?>"><?php esc_html_e('Edit', 'wpem-rest-api'); ?></a>
+							<a class="wpem-push-icon-btn wpem-push-icon-edit" href="<?php echo esc_url(WPEM_Rest_Push_Templates_Admin::wpem_list_url(array('view' => 'edit', 'event' => $event_key))); ?>" data-tooltip="<?php esc_attr_e('Edit', 'wpem-rest-api'); ?>" aria-label="<?php esc_attr_e('Edit', 'wpem-rest-api'); ?>"><span class="dashicons dashicons-edit" aria-hidden="true"></span></a>
 							<?php if ($tpl) :
 								$reset_url = wp_nonce_url(
 									add_query_arg(array('action' => 'wpem_rest_reset_push_template', 'notification_event' => $event_key, 'paged' => $paged), $wpem_post_url),
@@ -79,7 +79,7 @@ $wpem_title_text = __('App Push Notification Templates', 'wpem-rest-api');
 									WPEM_Rest_Push_Templates_Admin::NONCE_NAME
 								);
 								?>
-								<button type="submit" class="button button-small wpem-push-confirm" formmethod="post" formaction="<?php echo esc_url($reset_url); ?>" data-confirm="<?php esc_attr_e('Reset this notification to its default title and message?', 'wpem-rest-api'); ?>"><?php esc_html_e('Reset to Default', 'wpem-rest-api'); ?></button>
+								<button type="submit" class="wpem-push-icon-btn wpem-push-icon-reset wpem-push-confirm" formmethod="post" formaction="<?php echo esc_url($reset_url); ?>" data-confirm="<?php esc_attr_e('Reset this notification to its default title and message?', 'wpem-rest-api'); ?>" data-tooltip="<?php esc_attr_e('Reset to Default', 'wpem-rest-api'); ?>" aria-label="<?php esc_attr_e('Reset to Default', 'wpem-rest-api'); ?>"><span class="dashicons dashicons-image-rotate" aria-hidden="true"></span></button>
 							<?php endif; ?>
 						</td>
 					</tr>
